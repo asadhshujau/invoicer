@@ -13,10 +13,26 @@ export interface UndoToast {
   id: number
   message: string
   undo: () => void
+  /** How long it stays on offer, in milliseconds. */
+  durationMs: number
+  /** Called once if the offer ends without being taken. */
+  onExpire?: () => void
+}
+
+export interface UndoOptions {
+  durationMs?: number
+  /**
+   * Runs when the offer ends without an undo: it timed out, was swiped away, or a newer
+   * offer replaced it. An undo can still arrive just after (see undo()), so this must
+   * not destroy what the undo needs.
+   */
+  onExpire?: () => void
 }
 
 /** How long an undo stays on offer. */
 export const UNDO_DURATION_MS = 8000
+/** New clears the whole invoice, so its undo stays longer (PLAN.md §4.8). */
+export const NEW_INVOICE_UNDO_MS = 10_000
 
 export const useUiStore = defineStore('ui', () => {
   /** The settings bottom sheet, on phones and tablets. */
@@ -27,6 +43,8 @@ export const useUiStore = defineStore('ui', () => {
   const view = ref<'edit' | 'preview'>('edit')
   /** The sheet that builds the PDF file, with Save and Share. */
   const exportSheetOpen = ref(false)
+  /** The New invoice confirm dialog (PLAN.md §4.8). */
+  const newInvoiceDialogOpen = ref(false)
   /** The print dialog showing: the one-time hint, or the message that printing failed. */
   const printDialog = ref<'hint' | 'blocked' | null>(null)
   /** Whether the one-time "Save as PDF" hint has been shown (PLAN.md §4.7). */
@@ -34,16 +52,32 @@ export const useUiStore = defineStore('ui', () => {
   const toast = shallowRef<UndoToast | null>(null)
   let nextToastId = 1
 
-  /** Shows "<message> · Undo". A newer offer replaces an older one. */
-  function offerUndo(message: string, undo: () => void): void {
-    toast.value = { id: nextToastId++, message, undo }
+  const undone = new WeakSet<UndoToast>()
+  const ended = new WeakSet<UndoToast>()
+
+  function end(offer: UndoToast): void {
+    if (undone.has(offer) || ended.has(offer)) return
+    ended.add(offer)
+    offer.onExpire?.()
+  }
+
+  /** Shows "<message> · Undo". A newer offer replaces an older one, which ends. */
+  function offerUndo(message: string, undo: () => void, options: UndoOptions = {}): void {
+    const previous = toast.value
+    toast.value = {
+      id: nextToastId++,
+      message,
+      undo,
+      durationMs: options.durationMs ?? UNDO_DURATION_MS,
+      onExpire: options.onExpire,
+    }
+    if (previous) end(previous)
   }
 
   /**
    * Runs an offer's undo, once. Takes the offer itself rather than reading `toast`,
    * because the toast may already have closed by the time its button's click arrives.
    */
-  const undone = new WeakSet<UndoToast>()
   function undo(offer: UndoToast): void {
     if (toast.value?.id === offer.id) toast.value = null
     if (undone.has(offer)) return
@@ -52,7 +86,10 @@ export const useUiStore = defineStore('ui', () => {
   }
 
   function dismissToast(id: number): void {
-    if (toast.value?.id === id) toast.value = null
+    const offer = toast.value
+    if (offer?.id !== id) return
+    toast.value = null
+    end(offer)
   }
 
   /** Reads whether the print hint was seen. Without storage, it counts as not seen. */
@@ -83,6 +120,7 @@ export const useUiStore = defineStore('ui', () => {
     markPrintHintSeen,
     settingsSheetOpen,
     settingsPanelOpen,
+    newInvoiceDialogOpen,
     toast,
     offerUndo,
     undo,

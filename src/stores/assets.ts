@@ -84,6 +84,27 @@ export const useAssetsStore = defineStore('assets', () => {
     }
   }
 
+  /**
+   * Puts held images back, for undoing New: each is in memory as soon as this is called,
+   * so the invoice can refer to them straight away, and the caller should do so before
+   * awaiting. With `persist`, any that are no longer stored are stored again (another
+   * tab may have cleared them). Rejects if storing fails; they stay in memory.
+   */
+  async function restore(held: readonly HeldImage[], options: { persist: boolean }): Promise<void> {
+    for (const image of held) if (!images.has(image.id)) register(image)
+    if (!options.persist) return
+    for (const image of held) {
+      if (await assetRepository.get(image.id)) continue
+      await assetRepository.put({
+        id: image.id,
+        blob: image.blob,
+        mime: image.mime,
+        width: image.width,
+        height: image.height,
+      })
+    }
+  }
+
   /** The image without its URL, to keep for an undo after it is released. */
   function hold(id: string): HeldImage | null {
     const image = images.get(id)
@@ -101,12 +122,14 @@ export const useAssetsStore = defineStore('assets', () => {
 
   /**
    * Deletes stored images that no invoice uses (see deleteUnusedAssets). `inUse` gives
-   * the ids the invoice in memory refers to. Runs one at a time. A failure is logged and
-   * left for the next sweep: nothing the person has is lost by it.
+   * the ids the invoice in memory refers to. `first` runs before, in the same queue: work
+   * that can leave images unused, such as deleting an invoice record. Runs one at a time.
+   * A failure is logged and left for the next sweep: nothing the person has is lost by it.
    */
-  function sweep(inUse: () => Iterable<string>): Promise<void> {
+  function sweep(inUse: () => Iterable<string>, first?: () => Promise<unknown>): Promise<void> {
     sweeping = sweeping.then(async () => {
       try {
+        await first?.()
         await deleteUnusedAssets(() => [...inUse(), ...pending])
       } catch (error) {
         console.error('Clearing unused images failed', error)
@@ -120,5 +143,5 @@ export const useAssetsStore = defineStore('assets', () => {
     return sweeping
   }
 
-  return { images, load, get, hold, add, release, sweep, idle }
+  return { images, load, get, hold, add, restore, release, sweep, idle }
 })

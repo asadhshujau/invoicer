@@ -18,6 +18,7 @@ function onOpenChange(id: number, open: boolean): void {
       v-for="offer in ui.toast ? [ui.toast] : []"
       :key="offer.id"
       :open="true"
+      :duration="offer.durationMs"
       class="pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-card bg-fg py-2 pr-2 pl-4 text-surface shadow-pop motion-safe:animate-toast-in"
       data-testid="toast"
       @update:open="onOpenChange(offer.id, $event)"

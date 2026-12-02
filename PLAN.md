@@ -1,11 +1,13 @@
 # Invoicer — Implementation Plan
 
 **Status:** Approved 2026-12-02. Implementation starts at Phase 0.
-**Last updated:** 2026-12-02 (revision 16)
+**Last updated:** 2026-12-02 (revision 17)
 **Repository:** `git@github.com:asadhshujau/invoicer.git`
 **Site:** `https://invoicer.shujau.dev` (GitHub Pages, DNS on Cloudflare)
 
 A beautiful, local-first invoice maker. No login, no server. The invoice sheet on screen is the editor and is also exactly what gets exported to PDF.
+
+Revision 17 changes: Phase 7 records what New resets that §4.8 does not list (payment terms, exchange rate, discount, title), that the undo lasts while its toast is showing, and how the previous record is deleted, including after a page that closed during the undo (§4.8, §5.3, §5.4). The **Download a backup first** link arrives with backup in Phase 8.
 
 Revision 16 changes: Phase 5's hand check passed in Chrome on an Android phone; the installed-app part waits for Phase 10, where the manifest is built. The DNS record and the domain verification are done; the custom domain is set at the Phase 10 release (§5.6, §7, §10).
 
@@ -322,10 +324,12 @@ Choosing **New** opens a confirm dialog:
 
 - Explains that the current invoice will be cleared.
 - Checkbox **Keep my business details** (ticked by default): seller name, address, TIN, contact, seller logo, signature, currency, GST and service-charge settings, payment details, terms, template, accent colour, page size.
-- Link **Download a backup first**.
+- Link **Download a backup first** (added with backup in Phase 8).
 - On confirm: buyer details, buyer logo, line items, payments, notes, reference and charges are always cleared; the invoice date becomes today; the invoice number advances (`INV-0007` → `INV-0008`).
 - If the box is unticked, everything is cleared back to a blank invoice. The invoice number still advances, so numbers are not reused by accident.
 - An **Undo** toast is available for about 10 seconds and restores the previous invoice in full.
+- Anything not in the list above starts as on a blank invoice even when the box is ticked: payment terms go back to Due on receipt, and the exchange rate, discount and title are reset (the title follows the kept GST setting).
+- New sits in the toolbar on a computer and in the top-bar menu (⋯) on a phone. The dialog shows the number the new invoice will get.
 
 ### 4.9 Offline and install
 
@@ -475,13 +479,13 @@ Behaviour:
 - **Writes are validated** with the same schema as reads, so nothing is stored that could not be read back.
 - **Persistent storage** is requested after the first successful save, not on load, because Firefox may ask the person.
 - **Images:** stored as Blobs, shown through object URLs that are released when no longer used. They load with the invoice, before the sheet shows. Replacing or removing an image deletes the old Blob once the invoice without it has been saved; an undo keeps the removed image in memory and stores it again. When the app opens, images left behind by a visit that closed before saving are deleted too. Nothing is deleted while any stored invoice cannot be read, because its images cannot be told apart from unused ones. An invoice that refers to a missing or damaged image stops referring to it. When storage cannot be used, images are kept in memory like the rest of the invoice.
-- **New invoice:** the previous record and its unused images are deleted once the undo window closes.
+- **New invoice:** the new invoice gets a new id. The previous record and its unused images are deleted once the undo window closes (the toast has timed out, been swiped away or replaced by another undo), and only after the new invoice has been saved, so the app always has a current invoice to open. Until then the previous invoice and its images are also kept in memory, so the undo works even if another tab cleared them. Undo deletes the invoice New started and any image only it used. If the page closes while the undo is on offer, the next visit deletes the previous record: at startup, readable invoices other than the current one are deleted. A record that cannot be read is never deleted.
 - **Schema changes:** every stored record carries `schemaVersion`. Each change adds a migration step (`domain/migrations.ts`) and a test with a fixture of the old shape. `domain/fixtures/invoice-v1.ts` is a frozen version-1 record and is never edited.
 - **Backup file:** `{ app: 'invoicer', schemaVersion, invoice, assets: [{ id, mime, dataUrl }] }`, validated on import and run through the same migrations.
 
 ### 5.4 Ready for multiple invoices later
 
-Invoices are already stored by id behind an `InvoiceRepository` (`get`, `put`, `delete`, `list`). v1 keeps exactly one record and points `currentInvoiceId` at it. Adding a list later means: stop deleting on New, add a list screen and a router. No data migration.
+Invoices are already stored by id behind an `InvoiceRepository` (`get`, `put`, `delete`, `list`). v1 keeps exactly one record and points `currentInvoiceId` at it. Adding a list later means: stop deleting on New and at startup (§5.3), add a list screen and a router. No data migration.
 
 ### 5.5 Pages, PDF file and print
 

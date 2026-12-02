@@ -3,6 +3,7 @@ import { useId, watch } from 'vue'
 import AppBar from '@/components/app/AppBar.vue'
 import BottomActionBar from '@/components/app/BottomActionBar.vue'
 import ExportSheet from '@/components/app/ExportSheet.vue'
+import NewInvoiceDialog from '@/components/app/NewInvoiceDialog.vue'
 import PrintDialogs from '@/components/app/PrintDialogs.vue'
 import SettingsPanel from '@/components/app/SettingsPanel.vue'
 import StorageNotice from '@/components/app/StorageNotice.vue'
@@ -104,6 +105,7 @@ watch(isDesktop, (desktop) => {
     <UndoToast />
     <ExportSheet />
     <PrintDialogs />
+    <NewInvoiceDialog v-if="store.ready" />
     <PageMeasure v-if="store.ready" />
   </div>
 

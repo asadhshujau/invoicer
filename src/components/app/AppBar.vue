@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { PanelRightClose, PanelRightOpen, Printer, SlidersHorizontal } from '@lucide/vue'
+import { FilePlus, PanelRightClose, PanelRightOpen, Printer, SlidersHorizontal } from '@lucide/vue'
 import Button from '@/components/ui/Button.vue'
 import IconButton from '@/components/ui/IconButton.vue'
 import { useExport } from '@/composables/useExport'
@@ -10,7 +10,7 @@ import PaidButton from './PaidButton.vue'
 import SaveIndicator from './SaveIndicator.vue'
 
 // The slim top bar: app name and save state. On a phone, Settings and the menu; on a
-// computer, the settings panel toggle, Mark as paid, the menu and the primary Export PDF.
+// computer, the settings panel toggle, New, Mark as paid, the menu and the primary Export PDF.
 defineProps<{ settingsPanelId: string }>()
 
 const store = useInvoiceStore()
@@ -44,6 +44,17 @@ const { exportPdf } = useExport()
             <PanelRightClose v-if="ui.settingsPanelOpen" aria-hidden="true" />
             <PanelRightOpen v-else aria-hidden="true" />
             Settings
+          </Button>
+        </div>
+        <div class="hidden lg:block">
+          <Button
+            variant="ghost"
+            aria-haspopup="dialog"
+            :disabled="!store.ready"
+            @click="ui.newInvoiceDialogOpen = true"
+          >
+            <FilePlus aria-hidden="true" />
+            New
           </Button>
         </div>
         <div class="hidden lg:block">

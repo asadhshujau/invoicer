@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef, toRaw } from 'vue'
 import { dueDateForTerms, isIsoDate, todayIso } from '@/domain/dates'
-import { createBlankInvoice, createLineItem } from '@/domain/defaults'
+import { createBlankInvoice, createLineItem, createNextInvoice } from '@/domain/defaults'
 import { gstForPreset, titleAfterGstChange } from '@/domain/gst'
 import {
   dropMissingImages,
@@ -21,10 +21,16 @@ import type {
 } from '@/domain/invoice'
 import { LIMITS } from '@/domain/invoice'
 import { duplicateLineItem, isBlankLine, lineFitsLimits } from '@/domain/lines'
+import { nextInvoiceNumber } from '@/domain/numbering'
 import { createPayment, hasSettlingPayment, markAsPaid as settle } from '@/domain/payments'
 import { computeTotals } from '@/domain/totals'
 import { requestPersistentStorage } from '@/storage/db'
-import { loadCurrentInvoice, saveCurrentInvoice } from '@/storage/invoiceRepository'
+import {
+  deleteStrayInvoices,
+  deleteUnlessCurrent,
+  loadCurrentInvoice,
+  saveCurrentInvoice,
+} from '@/storage/invoiceRepository'
 import { useAssetsStore, type HeldImage } from './assets'
 
 /**
@@ -80,6 +86,15 @@ export interface RemovedLogo {
   image: HeldImage
 }
 
+/** What startNewInvoice replaced, so undoNewInvoice can put it back in full. */
+export interface ReplacedInvoice {
+  invoice: Invoice
+  /** Its images, kept in memory in case another tab clears them from storage. */
+  images: HeldImage[]
+  /** The id of the invoice New started in its place. */
+  startedId: string
+}
+
 function isQuotaError(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'QuotaExceededError'
 }
@@ -115,6 +130,8 @@ export const useInvoiceStore = defineStore('invoice', () => {
   const canAddPayment = computed(() => invoice.value.payments.length < LIMITS.payments)
   /** Whether Mark as unpaid has a payment of its own to take back. */
   const canMarkUnpaid = computed(() => hasSettlingPayment(invoice.value.payments))
+  /** The number New will give the next invoice. */
+  const nextNumber = computed(() => nextInvoiceNumber(invoice.value.number))
 
   let loading: Promise<void> | null = null
   let inFlight: Promise<void> | null = null
@@ -147,8 +164,9 @@ export const useInvoiceStore = defineStore('invoice', () => {
       revision.value = repaired ? 1 : 0
       savedRevision.value = 0
       loadState.value = 'ready'
-      // Clears images left behind if the page closed before a removal was saved.
-      if (canPersist.value) void sweepImages()
+      // Clears what a page that closed too soon left behind: images whose removal was
+      // not saved, and an invoice New replaced while its undo was still on offer.
+      if (canPersist.value) void sweepImages(restored !== null ? deleteStrayInvoices : undefined)
     })()
     return loading
   }
@@ -168,8 +186,8 @@ export const useInvoiceStore = defineStore('invoice', () => {
     }
   }
 
-  function sweepImages(): Promise<void> {
-    return assets.sweep(() => referencedAssetIds(invoice.value))
+  function sweepImages(first?: () => Promise<unknown>): Promise<void> {
+    return assets.sweep(() => referencedAssetIds(invoice.value), first)
   }
 
   /** Writes the invoice if it has unsaved changes. Saves never overlap. */
@@ -497,9 +515,69 @@ export const useInvoiceStore = defineStore('invoice', () => {
     return storeLogo(removed.side, removed.image)
   }
 
+  /** Swaps in another invoice, freeing the memory of images it does not show. */
+  function replaceInvoice(next: Invoice): void {
+    const before = referencedAssetIds(invoice.value)
+    invoice.value = next
+    revision.value++
+    imagesChangedAt = revision.value
+    for (const id of before) releaseIfUnused(id)
+  }
+
+  /**
+   * New (PLAN.md §4.8): starts the next invoice, keeping the business details or not.
+   * The number always advances. The previous invoice and its images are returned for
+   * undoNewInvoice; its stored record stays until discardPreviousInvoice.
+   */
+  function startNewInvoice(keepDetails: boolean): ReplacedInvoice {
+    const previous = structuredClone(toRaw(invoice.value))
+    const images = referencedAssetIds(previous).flatMap((id) => assets.hold(id) ?? [])
+    const next = createNextInvoice(previous, { keepDetails })
+    replaceInvoice(next)
+    return { invoice: previous, images, startedId: next.id }
+  }
+
+  /**
+   * Undoes New: puts the previous invoice back exactly as it was, with its images, and
+   * deletes the one New started along with any image only it used. Resolves 'ok', or
+   * why an image could not be stored again; the invoice is restored either way.
+   */
+  async function undoNewInvoice(replaced: ReplacedInvoice): Promise<ImageSaveResult> {
+    if (invoice.value.id === replaced.invoice.id) return 'ok'
+    // Called before the swap and awaited after it, so the images are in memory before
+    // the sheet asks for them and in use before a sweep could look at them.
+    const restoring = assets.restore(replaced.images, { persist: canPersist.value })
+    replaceInvoice(structuredClone(replaced.invoice))
+    let result: ImageSaveResult = 'ok'
+    try {
+      await restoring
+    } catch (error) {
+      console.error('Storing the images again failed', error)
+      result = isQuotaError(error) ? 'storageFull' : 'failed'
+    }
+    if (canPersist.value) {
+      await save()
+      void sweepImages(() => deleteUnlessCurrent(replaced.startedId))
+    }
+    return result
+  }
+
+  /**
+   * Called once New's undo is no longer on offer: deletes the previous invoice from
+   * storage, and its images that nothing uses now (PLAN.md §5.3). The new invoice is
+   * saved first; if that fails, the previous record stays, because the app still opens
+   * to it.
+   */
+  async function discardPreviousInvoice(replaced: ReplacedInvoice): Promise<void> {
+    if (!canPersist.value || invoice.value.id === replaced.invoice.id) return
+    await save()
+    await sweepImages(() => deleteUnlessCurrent(replaced.invoice.id))
+  }
+
   return {
     invoice,
     totals,
+    nextNumber,
     canAddLine,
     canAddPayment,
     canMarkUnpaid,
@@ -536,5 +614,8 @@ export const useInvoiceStore = defineStore('invoice', () => {
     setLogo,
     removeLogo,
     restoreLogo,
+    startNewInvoice,
+    undoNewInvoice,
+    discardPreviousInvoice,
   }
 })

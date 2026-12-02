@@ -4,7 +4,7 @@ import { DEFAULT_GST, defaultTitle } from './gst'
 import { newId } from './ids'
 import type { Appearance, Invoice, LineItem, Party } from './invoice'
 import { SCHEMA_VERSION } from './invoice'
-import { FIRST_INVOICE_NUMBER } from './numbering'
+import { FIRST_INVOICE_NUMBER, nextInvoiceNumber } from './numbering'
 
 /** The sheet's brand colour until one is chosen: a deep indigo with AA contrast on white. */
 export const DEFAULT_ACCENT = '#3046b3'
@@ -73,5 +73,42 @@ export function createBlankInvoice({
     appearance: { ...DEFAULT_APPEARANCE },
     createdAt: timestamp,
     updatedAt: timestamp,
+  }
+}
+
+export interface NextInvoiceOptions {
+  /** The "Keep my business details" checkbox (PLAN.md §4.8). */
+  keepDetails: boolean
+  now?: Date
+}
+
+/**
+ * The invoice New starts (PLAN.md §4.8): a new record, dated today, whose number follows
+ * the previous one whether or not anything else is kept, so numbers are not reused.
+ * With keepDetails, it keeps the seller (with their logo), the signature, the currency,
+ * GST and service-charge settings, payment details, terms and appearance; the title
+ * follows the kept GST setting. Everything else starts blank: the client and their
+ * logo, lines, payments, notes, reference, discount, charges without GST, the exchange
+ * rate and the payment terms. Nothing is shared with `previous`.
+ */
+export function createNextInvoice(
+  previous: Invoice,
+  { keepDetails, now = new Date() }: NextInvoiceOptions,
+): Invoice {
+  const next = createBlankInvoice({ now, number: nextInvoiceNumber(previous.number) })
+  if (!keepDetails) return next
+
+  const gst = previous.gst && { ...previous.gst }
+  return {
+    ...next,
+    from: { ...previous.from },
+    signature: previous.signature && { ...previous.signature },
+    currency: previous.currency,
+    gst,
+    title: defaultTitle(gst),
+    serviceCharge: previous.serviceCharge && { ...previous.serviceCharge },
+    paymentDetails: previous.paymentDetails,
+    terms: previous.terms,
+    appearance: { ...previous.appearance },
   }
 }

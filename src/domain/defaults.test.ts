@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { createBlankInvoice, createLineItem } from './defaults'
+import { createBlankInvoice, createLineItem, createNextInvoice } from './defaults'
 import { SCHEMA_VERSION } from './invoice'
 import { parseInvoice } from './schema'
-import { FIXED_NOW, FIXED_TODAY } from './test-fixtures'
+import { FIXED_NOW, FIXED_TODAY, fullInvoice, invoiceWith } from './test-fixtures'
 
 describe('createBlankInvoice', () => {
   it('matches the first visit in PLAN.md §8: MVR, GST 8%, today, INV-0001', () => {
@@ -57,6 +57,112 @@ describe('createLineItem', () => {
       quantityMilli: 1_000,
       unitPriceMinor: 0,
       gstTreatment: 'standard',
+    })
+  })
+})
+
+describe('createNextInvoice', () => {
+  const LATER = new Date(2027, 0, 15, 9, 30)
+  const LATER_DAY = '2027-01-15'
+
+  function previous() {
+    return {
+      ...fullInvoice(),
+      title: 'PRO FORMA',
+      currency: 'USD' as const,
+      mvrPerUsdE4: 154_200,
+      gst: { preset: 'tourism' as const, rateMilliPercent: 17_000 },
+      to: { ...fullInvoice().to, logoAssetId: 'client-logo' },
+      appearance: { template: 'minimal' as const, accent: '#0e7490', pageSize: 'letter' as const },
+    }
+  }
+
+  describe('keeping my business details', () => {
+    it('keeps the seller, signature, settings, payment details and terms', () => {
+      const old = previous()
+      const next = createNextInvoice(old, { keepDetails: true, now: LATER })
+      expect(next.from).toEqual(old.from)
+      expect(next.signature).toEqual(old.signature)
+      expect(next.currency).toBe('USD')
+      expect(next.gst).toEqual(old.gst)
+      expect(next.serviceCharge).toEqual(old.serviceCharge)
+      expect(next.paymentDetails).toBe(old.paymentDetails)
+      expect(next.terms).toBe(old.terms)
+      expect(next.appearance).toEqual(old.appearance)
+    })
+
+    it('always clears the client, lines, payments, notes, reference and charges', () => {
+      const next = createNextInvoice(previous(), { keepDetails: true, now: LATER })
+      expect(next.to).toEqual(createBlankInvoice().to)
+      expect(next.items).toHaveLength(1)
+      expect(next.items[0]).toMatchObject({ description: '', unitPriceMinor: 0 })
+      expect(next.payments).toEqual([])
+      expect(next.notes).toBe('')
+      expect(next.reference).toBe('')
+      expect(next.extraCharges).toEqual([])
+      expect(next.discount).toBeNull()
+      expect(next.mvrPerUsdE4).toBeNull()
+    })
+
+    it('gives the title that goes with the kept GST setting', () => {
+      expect(createNextInvoice(previous(), { keepDetails: true }).title).toBe('TAX INVOICE')
+      const noGst = { ...previous(), gst: null }
+      const next = createNextInvoice(noGst, { keepDetails: true })
+      expect(next.gst).toBeNull()
+      expect(next.title).toBe('INVOICE')
+    })
+
+    it('keeps service charge off when it was off', () => {
+      const old = { ...previous(), serviceCharge: null, signature: null }
+      const next = createNextInvoice(old, { keepDetails: true })
+      expect(next.serviceCharge).toBeNull()
+      expect(next.signature).toBeNull()
+    })
+
+    it('shares no objects with the previous invoice', () => {
+      const old = previous()
+      const next = createNextInvoice(old, { keepDetails: true })
+      expect(next.from).not.toBe(old.from)
+      expect(next.gst).not.toBe(old.gst)
+      expect(next.serviceCharge).not.toBe(old.serviceCharge)
+      expect(next.signature).not.toBe(old.signature)
+      expect(next.appearance).not.toBe(old.appearance)
+    })
+  })
+
+  describe('without keeping details', () => {
+    it('is a blank invoice apart from the number', () => {
+      const next = createNextInvoice(previous(), { keepDetails: false, now: LATER })
+      const blank = createBlankInvoice({ now: LATER, number: 'INV-0008' })
+      const { id, items, ...rest } = next
+      const { id: blankId, items: blankItems, ...blankRest } = blank
+      expect(rest).toEqual(blankRest)
+      expect(id).not.toBe(blankId)
+      const withoutIds = (lines: typeof items) => lines.map((item) => ({ ...item, id: '' }))
+      expect(withoutIds(items)).toEqual(withoutIds(blankItems))
+    })
+  })
+
+  describe.each([true, false])('either way (keepDetails: %s)', (keepDetails) => {
+    it('advances the number', () => {
+      expect(createNextInvoice(previous(), { keepDetails }).number).toBe('INV-0008')
+      const odd = invoiceWith({ number: 'Q-2026/A' })
+      expect(createNextInvoice(odd, { keepDetails }).number).toBe('Q-2026/A-2')
+    })
+
+    it('is a new record, dated today, with its due date from the default terms', () => {
+      const old = previous()
+      const next = createNextInvoice(old, { keepDetails, now: LATER })
+      expect(next.id).not.toBe(old.id)
+      expect(next.issueDate).toBe(LATER_DAY)
+      expect(next.paymentTerms).toBe('receipt')
+      expect(next.dueDate).toBe(LATER_DAY)
+      expect(next.createdAt).toBe(LATER.toISOString())
+      expect(next.items[0]?.id).not.toBe(old.items[0]?.id)
+    })
+
+    it('passes validation', () => {
+      expect(parseInvoice(createNextInvoice(previous(), { keepDetails })).ok).toBe(true)
     })
   })
 })

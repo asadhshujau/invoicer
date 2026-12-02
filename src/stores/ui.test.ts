@@ -1,7 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeStorageUnavailable, simulateReload, useFreshDatabase } from '@/storage/test-utils'
-import { useUiStore } from './ui'
+import { NEW_INVOICE_UNDO_MS, UNDO_DURATION_MS, useUiStore } from './ui'
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -46,6 +46,45 @@ describe('undo offers', () => {
     expect(ui.toast?.message).toBe('Second')
     ui.dismissToast(first.id)
     expect(ui.toast?.message).toBe('Second')
+  })
+})
+
+describe('when an undo offer ends', () => {
+  it('tells the offer once it times out or is swiped away', () => {
+    const ui = useUiStore()
+    const onExpire = vi.fn()
+    ui.offerUndo('New invoice started', vi.fn(), { onExpire })
+    const offer = ui.toast ?? expect.fail('no toast')
+    ui.dismissToast(offer.id)
+    ui.dismissToast(offer.id)
+    expect(onExpire).toHaveBeenCalledOnce()
+  })
+
+  it('tells the offer when a newer one replaces it', () => {
+    const ui = useUiStore()
+    const onExpire = vi.fn()
+    ui.offerUndo('New invoice started', vi.fn(), { onExpire })
+    ui.offerUndo('Line deleted', vi.fn())
+    expect(onExpire).toHaveBeenCalledOnce()
+  })
+
+  it('does not tell an offer that was taken', () => {
+    const ui = useUiStore()
+    const onExpire = vi.fn()
+    ui.offerUndo('New invoice started', vi.fn(), { onExpire })
+    const offer = ui.toast ?? expect.fail('no toast')
+    ui.undo(offer)
+    ui.offerUndo('Line deleted', vi.fn())
+    ui.dismissToast(offer.id)
+    expect(onExpire).not.toHaveBeenCalled()
+  })
+
+  it('stays on offer for the usual time unless told otherwise', () => {
+    const ui = useUiStore()
+    ui.offerUndo('Line deleted', vi.fn())
+    expect(ui.toast?.durationMs).toBe(UNDO_DURATION_MS)
+    ui.offerUndo('New invoice started', vi.fn(), { durationMs: NEW_INVOICE_UNDO_MS })
+    expect(ui.toast?.durationMs).toBe(10_000)
   })
 })
 

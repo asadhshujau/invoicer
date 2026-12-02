@@ -6,6 +6,8 @@ import { SCHEMA_VERSION } from '@/domain/invoice'
 import { fullInvoice, invoiceWith } from '@/domain/test-fixtures'
 import { connect, DB_NAME, DB_VERSION, disconnect, StorageUnavailableError } from './db'
 import {
+  deleteUnlessCurrent,
+  deleteStrayInvoices,
   InvalidInvoiceError,
   invoiceRepository,
   loadCurrentInvoice,
@@ -166,5 +168,50 @@ describe('meta', () => {
     expect(await getMeta('lastInvoiceNumber')).toBe('INV-0042')
     expect(await getMeta('printHintSeen')).toBe(true)
     expect(await getMeta('currentInvoiceId')).toBeNull()
+  })
+})
+
+describe('after New', () => {
+  it('deletes the previous invoice once another one is current', async () => {
+    const previous = invoiceWith()
+    const next = invoiceWith()
+    await saveCurrentInvoice(previous)
+    await saveCurrentInvoice(next)
+    expect(await deleteUnlessCurrent(previous.id)).toBe(true)
+    expect(await invoiceRepository.list()).toEqual([next.id])
+  })
+
+  it('keeps the previous invoice while it is still the current one', async () => {
+    const previous = invoiceWith()
+    await saveCurrentInvoice(previous)
+    expect(await deleteUnlessCurrent(previous.id)).toBe(false)
+    expect(await loadCurrentInvoice()).toMatchObject({ status: 'found' })
+  })
+})
+
+describe('stray invoices', () => {
+  it('deletes readable invoices other than the current one', async () => {
+    const left = invoiceWith()
+    const current = invoiceWith()
+    await putRawInvoice(structuredClone(left), false)
+    await saveCurrentInvoice(current)
+    expect(await deleteStrayInvoices()).toBe(1)
+    expect(await invoiceRepository.list()).toEqual([current.id])
+  })
+
+  it('never deletes one that cannot be read, damaged or from a newer version', async () => {
+    const damaged = { ...invoiceWith(), payments: 'lost' }
+    const newer = { ...invoiceWith(), schemaVersion: SCHEMA_VERSION + 1 }
+    await putRawInvoice(damaged, false)
+    await putRawInvoice(newer, false)
+    await saveCurrentInvoice(invoiceWith())
+    expect(await deleteStrayInvoices()).toBe(0)
+    expect(await invoiceRepository.list()).toHaveLength(3)
+  })
+
+  it('deletes nothing while there is no current invoice', async () => {
+    await putRawInvoice(structuredClone(invoiceWith()), false)
+    expect(await deleteStrayInvoices()).toBe(0)
+    expect(await invoiceRepository.list()).toHaveLength(1)
   })
 })

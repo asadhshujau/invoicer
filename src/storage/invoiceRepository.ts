@@ -98,3 +98,46 @@ export async function saveCurrentInvoice(invoice: Invoice): Promise<void> {
     tx.done,
   ])
 }
+
+/**
+ * Deletes an invoice unless it is the current one, which the app opens to. Used after
+ * New (PLAN.md §5.3): the replaced invoice goes once its undo window has closed and the
+ * new one has been saved; after an undo, the invoice New started goes. Returns whether
+ * it was deleted.
+ */
+export async function deleteUnlessCurrent(id: string): Promise<boolean> {
+  const db = await connect()
+  const tx = db.transaction(['invoices', 'meta'], 'readwrite')
+  const current = await tx.objectStore('meta').get('currentInvoiceId')
+  if (current === id) {
+    await tx.done
+    return false
+  }
+  await Promise.all([tx.objectStore('invoices').delete(id), tx.done])
+  return true
+}
+
+/**
+ * Deletes readable invoices other than the current one: a previous invoice whose page
+ * closed before New's undo window did. v1 keeps one record (PLAN.md §5.4). A record
+ * that cannot be read, damaged or from a newer version, is never deleted, and nothing
+ * is deleted while there is no current invoice to keep. Returns how many were deleted.
+ */
+export async function deleteStrayInvoices(): Promise<number> {
+  const db = await connect()
+  const tx = db.transaction(['invoices', 'meta'], 'readwrite')
+  const [current, records] = await Promise.all([
+    tx.objectStore('meta').get('currentInvoiceId'),
+    tx.objectStore('invoices').getAll(),
+  ])
+  if (typeof current !== 'string') {
+    await tx.done
+    return 0
+  }
+  const stray = records.flatMap((record) => {
+    const read = readStoredInvoice(record)
+    return read.ok && read.invoice.id !== current ? [read.invoice.id] : []
+  })
+  await Promise.all([...stray.map((id) => tx.objectStore('invoices').delete(id)), tx.done])
+  return stray.length
+}
