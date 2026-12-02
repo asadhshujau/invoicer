@@ -85,7 +85,7 @@ Revision 5 changes: English only (all Dhivehi-related decisions removed). Androi
 | --- | --- | --- |
 | Build | Vite | Latest stable at scaffold time. `base: './'` keeps all paths relative. |
 | Framework | Vue 3, `<script setup lang="ts">`, Composition API | |
-| Language | TypeScript, `strict` + `noUncheckedIndexedAccess` | |
+| Language | TypeScript, `strict` + `noUncheckedIndexedAccess` | Pinned to 6.0.x: typescript-eslint does not support TypeScript 7 yet. |
 | Styling | Tailwind CSS v4 via `@tailwindcss/vite` | Tokens in `@theme`; `print:` variant and container queries are built in. |
 | State | Pinia | One store for the current invoice. |
 | IndexedDB | `idb` | Tiny promise wrapper. |
@@ -96,10 +96,10 @@ Revision 5 changes: English only (all Dhivehi-related decisions removed). Androi
 | PDF file (phones) | `jspdf` plus one page-capture library | The capture library is chosen in the Phase 5 trial between `html2canvas-pro` and `modern-screenshot`, whichever is reliable in Chrome on Android. Both are loaded only when exporting. |
 | Sharing | Web Share API (built into the browser) | No dependency. |
 | Icons | Lucide | |
-| Fonts | Self-hosted via Fontsource: Inter Variable, plus one serif for the Classic template | No CDN: works offline and makes no third-party requests. |
-| Unit tests | Vitest, `@vue/test-utils`, `fake-indexeddb` | |
+| Fonts | Self-hosted via Fontsource: Inter Variable, plus Source Serif 4 Variable for the Classic template | No CDN: works offline and makes no third-party requests. |
+| Unit tests | Vitest, `@vue/test-utils`, `fake-indexeddb`, `jsdom` | `jsdom` is the DOM for component tests. Domain tests run without one. |
 | End-to-end tests | Playwright | Phone-sized runs first, checks on the saved PDF file (page count, page size), print-media checks and an offline check. |
-| Quality | ESLint (flat config: `typescript-eslint`, `eslint-plugin-vue`), Prettier + Tailwind plugin, `vue-tsc` | |
+| Quality | ESLint (flat config: `@eslint/js`, `typescript-eslint`, `eslint-plugin-vue`, `eslint-config-prettier`), Prettier + Tailwind plugin, `vue-tsc`, `@types/node` | The ESLint config also enforces the layering rules in §5.1. `@eslint/js`, `eslint-config-prettier`, `jsdom` and `@types/node` approved 2026-12-02 (dev only). |
 | Deploy | GitHub Actions → GitHub Pages | Runs typecheck, lint, tests and build before deploying. |
 
 No router (single screen) and no backend. Any dependency not in this table needs your approval first.

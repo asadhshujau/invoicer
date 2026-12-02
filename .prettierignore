@@ -1,0 +1,7 @@
+dist
+coverage
+playwright-report
+test-results
+package-lock.json
+# Hand-edited documents: keep their layout as written.
+*.md
