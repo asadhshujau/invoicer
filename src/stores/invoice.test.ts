@@ -310,6 +310,18 @@ describe('editing actions', () => {
     })
   })
 
+  describe('page size', () => {
+    it('switches between A4 and US Letter, and saves only a real change', async () => {
+      const store = await loaded()
+      expect(store.invoice.appearance.pageSize).toBe('a4')
+      store.setPageSize('a4')
+      expect(store.revision).toBe(0)
+      store.setPageSize('letter')
+      expect(store.invoice.appearance.pageSize).toBe('letter')
+      expect(store.revision).toBe(1)
+    })
+  })
+
   describe('currency and GST', () => {
     it('switches currency without converting the typed numbers', async () => {
       const store = await loaded()

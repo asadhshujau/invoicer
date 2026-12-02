@@ -4,6 +4,19 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
+ * Touch sizing for the sheet's editing view only (bigger type and targets on a touch
+ * screen). The paged view, which feeds Preview, the PDF file and print, never uses it,
+ * so an invoice exported from a phone is laid out exactly like one from a computer.
+ */
+@custom-variant touch-edit {
+  @media (pointer: coarse) {
+    &:where([data-sheet='edit'], [data-sheet='edit'] *) {
+      @slot;
+    }
+  }
+}
+
+/*
  * Design tokens. Use these instead of one-off colours, radii or shadows.
  *
  * App chrome tokens (canvas, surface, fg, primary…) change in dark mode.

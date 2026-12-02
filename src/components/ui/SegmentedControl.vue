@@ -28,7 +28,7 @@ function onUpdate(value: unknown): void {
       :key="option.value"
       :value="option.value"
       :title="option.title"
-      class="min-h-[calc(var(--spacing-touch)-0.25rem)] rounded-[calc(var(--radius-control)-0.25rem)] px-4 text-sm font-medium text-fg-muted transition-colors outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus data-[state=checked]:bg-surface data-[state=checked]:text-fg data-[state=checked]:ring-1 data-[state=checked]:ring-border-strong pointer-fine:min-h-8"
+      class="min-h-touch rounded-[calc(var(--radius-control)-0.25rem)] px-4 text-sm font-medium text-fg-muted transition-colors outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus data-[state=checked]:bg-surface data-[state=checked]:text-fg data-[state=checked]:ring-1 data-[state=checked]:ring-border-strong pointer-fine:min-h-8"
     >
       {{ option.label }}
     </RadioGroupItem>

@@ -4,7 +4,7 @@
  * Not part of the app's build; published on its own for the trial (PLAN.md §5.6).
  */
 
-export type CaptureLibrary = 'html2canvas-pro' | 'modern-screenshot'
+export type CaptureLibrary = 'html2canvas-pro'
 export type ImageFormat = 'jpeg-92' | 'jpeg-85' | 'png'
 
 export interface TrialOptions {
@@ -36,17 +36,9 @@ export interface TrialResult {
 
 const CSS_PX_PER_INCH = 96
 
-async function capture(
-  library: CaptureLibrary,
-  element: HTMLElement,
-  scale: number,
-): Promise<HTMLCanvasElement> {
-  if (library === 'html2canvas-pro') {
-    const { default: html2canvas } = await import('html2canvas-pro')
-    return html2canvas(element, { scale, backgroundColor: '#ffffff', logging: false })
-  }
-  const { domToCanvas } = await import('modern-screenshot')
-  return domToCanvas(element, { scale, backgroundColor: '#ffffff' })
+async function capture(element: HTMLElement, scale: number): Promise<HTMLCanvasElement> {
+  const { default: html2canvas } = await import('html2canvas-pro')
+  return html2canvas(element, { scale, backgroundColor: '#ffffff', logging: false })
 }
 
 function encode(canvas: HTMLCanvasElement, format: ImageFormat): Promise<Blob> {
@@ -93,7 +85,7 @@ export async function buildPdf(
 
   for (const [index, page] of pages.entries()) {
     const t0 = performance.now()
-    const canvas = await capture(options.library, page, scale)
+    const canvas = await capture(page, scale)
     const t1 = performance.now()
     const blob = await encode(canvas, options.format)
     const t2 = performance.now()

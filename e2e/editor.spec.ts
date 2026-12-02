@@ -4,7 +4,8 @@ import { expect, test, type Page } from '@playwright/test'
 // survives a reload. Runs in the phone and desktop projects.
 
 const sheet = (page: Page) => page.getByTestId('sheet')
-const totals = (page: Page) => page.getByTestId('totals')
+// Scoped to the editing sheet: the page also holds the paged copies used for export.
+const totals = (page: Page) => sheet(page).getByTestId('totals')
 const totalRow = (page: Page, key: string) => totals(page).locator(`[data-row="${key}"] dd`)
 
 async function open(page: Page) {
@@ -16,10 +17,13 @@ async function waitForSave(page: Page) {
   await expect(page.getByTestId('save-indicator')).toHaveText('Saved')
 }
 
-/** Opens the settings: the bottom sheet on a phone, the side panel on a computer. */
+/**
+ * Opens the settings: on a phone, the bottom sheet from the top bar's Settings button;
+ * on a computer, the side panel.
+ */
 async function openSettings(page: Page, isMobile: boolean) {
   if (isMobile) {
-    await page.getByTestId('bottom-bar').getByRole('button', { name: 'Settings' }).click()
+    await page.getByRole('banner').getByRole('button', { name: 'Settings' }).click()
     return page.getByRole('dialog', { name: 'Settings' })
   }
   return page.getByRole('complementary', { name: 'Settings' })
@@ -34,7 +38,7 @@ test('a complete invoice is typed in on the sheet and survives a reload', async 
   await page.getByLabel('Invoice no.').fill('INV-0042')
   await page.getByLabel('Invoice date').fill('2026-12-10')
   await page.getByLabel('Payment terms').selectOption('net15')
-  await expect(page.getByText('25 Dec 2026')).toBeVisible()
+  await expect(sheet(page).getByText('25 Dec 2026')).toBeVisible()
   await page.getByLabel('Reference').fill('PO-118')
 
   await page.getByLabel('Your business name').fill('Reef Studio Pvt Ltd')
@@ -74,7 +78,7 @@ test('a complete invoice is typed in on the sheet and survives a reload', async 
   await expect(sheet(page)).toBeVisible()
 
   await expect(page.getByLabel('Invoice no.')).toHaveValue('INV-0042')
-  await expect(page.getByText('10 Dec 2026')).toBeVisible()
+  await expect(sheet(page).getByText('10 Dec 2026')).toBeVisible()
   await expect(page.getByLabel('Payment terms')).toHaveValue('net15')
   await expect(page.getByLabel('Your business name')).toHaveValue('Reef Studio Pvt Ltd')
   await expect(page.getByLabel('Your address')).toHaveValue('M. Example House\nMalé')

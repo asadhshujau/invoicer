@@ -2,14 +2,21 @@
 import { useId, watch } from 'vue'
 import AppBar from '@/components/app/AppBar.vue'
 import BottomActionBar from '@/components/app/BottomActionBar.vue'
+import ExportSheet from '@/components/app/ExportSheet.vue'
+import PrintDialogs from '@/components/app/PrintDialogs.vue'
 import SettingsPanel from '@/components/app/SettingsPanel.vue'
 import StorageNotice from '@/components/app/StorageNotice.vue'
 import UndoToast from '@/components/app/UndoToast.vue'
 import InvoicePaper from '@/components/paper/InvoicePaper.vue'
+import PagedInvoice from '@/components/paper/PagedInvoice.vue'
+import PageMeasure from '@/components/paper/PageMeasure.vue'
+import PagePreview from '@/components/paper/PagePreview.vue'
 import BottomSheet from '@/components/ui/BottomSheet.vue'
 import { useAutosave } from '@/composables/useAutosave'
 import { useIsDesktop } from '@/composables/useMediaQuery'
 import { usePageStyle } from '@/composables/usePageStyle'
+import { providePagination } from '@/composables/usePagination'
+import { usePrintSetup } from '@/composables/usePrint'
 import { useKeepFieldAboveKeyboard } from '@/composables/useSoftKeyboard'
 import { useInvoiceStore } from '@/stores/invoice'
 import { useUiStore } from '@/stores/ui'
@@ -19,16 +26,24 @@ import { useUiStore } from '@/stores/ui'
 const store = useInvoiceStore()
 const ui = useUiStore()
 void store.load()
+void ui.loadPrintHint()
 useAutosave()
 useKeepFieldAboveKeyboard()
+// One page plan for Preview, the PDF file and print (PLAN.md §5.5).
+providePagination()
+usePrintSetup()
 
 const pageStyle = usePageStyle()
 const settingsPanelId = useId()
 
 // Phones and tablets use the settings bottom sheet; computers the side panel.
 const isDesktop = useIsDesktop()
+// The computer's sheet is already the page, so it has no Preview.
 watch(isDesktop, (desktop) => {
-  if (desktop) ui.settingsSheetOpen = false
+  if (desktop) {
+    ui.settingsSheetOpen = false
+    ui.view = 'edit'
+  }
 })
 </script>
 
@@ -43,7 +58,9 @@ watch(isDesktop, (desktop) => {
         <div class="mx-auto w-full max-w-(--page-width)" :style="pageStyle">
           <template v-if="store.ready">
             <StorageNotice />
-            <InvoicePaper />
+            <PagePreview v-if="ui.view === 'preview'" />
+            <!-- Kept, not rebuilt, while previewing, so a half-typed field is not lost. -->
+            <InvoicePaper v-show="ui.view === 'edit'" />
           </template>
 
           <div
@@ -80,10 +97,18 @@ watch(isDesktop, (desktop) => {
     <BottomSheet
       v-model:open="ui.settingsSheetOpen"
       title="Settings"
-      description="Currency and GST for this invoice."
+      description="Currency, GST and page size for this invoice."
     >
       <SettingsPanel />
     </BottomSheet>
     <UndoToast />
+    <ExportSheet />
+    <PrintDialogs />
+    <PageMeasure v-if="store.ready" />
+  </div>
+
+  <!-- What the print view prints: the paged view alone (styles/print.css). -->
+  <div v-if="store.ready" class="hidden" data-print-root>
+    <PagedInvoice />
   </div>
 </template>

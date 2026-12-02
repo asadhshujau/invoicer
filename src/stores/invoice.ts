@@ -14,6 +14,7 @@ import type {
   GstPreset,
   Invoice,
   LineItem,
+  PageSize,
   Party,
   PaymentTerms,
 } from '@/domain/invoice'
@@ -245,6 +246,13 @@ export const useInvoiceStore = defineStore('invoice', () => {
     })
   }
 
+  function setPageSize(pageSize: PageSize): void {
+    if (invoice.value.appearance.pageSize === pageSize) return
+    change((draft) => {
+      draft.appearance.pageSize = pageSize
+    })
+  }
+
   /** A GST preset, or null for No GST. A default title follows the change. */
   function setGst(preset: GstPreset | null): void {
     change((draft) => {
@@ -423,6 +431,7 @@ export const useInvoiceStore = defineStore('invoice', () => {
     setPaymentTerms,
     setDueDate,
     setCurrency,
+    setPageSize,
     setGst,
     setGstRate,
     addLine,

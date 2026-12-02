@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { formatDate, isIsoDate } from '@/domain/dates'
-import { fieldWrapperClass } from './fieldClasses'
+import { useIsPaged } from '@/composables/useSheetMode'
+import { fieldWrapperClass, plainClass } from './fieldClasses'
 
 // A date shown as finished text ("2 Dec 2026") over the browser's own date input, which
 // is invisible but takes the tap or click, so phones get their native date picker.
 // Classes go to the visible wrapper; `id` goes to the input, for a <label for>.
+// In the paged view: the date as text, or nothing when there is none.
 const props = defineProps<{
   id?: string
   /** ISO date (yyyy-mm-dd), or null when there is none. */
@@ -16,6 +18,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{ 'update:modelValue': [value: string | null] }>()
+const paged = useIsPaged()
 
 function onChange(event: Event): void {
   const input = event.target as HTMLInputElement
@@ -42,7 +45,8 @@ function openPicker(event: Event): void {
 </script>
 
 <template>
-  <span :class="[fieldWrapperClass, 'cursor-pointer']">
+  <span v-if="paged && modelValue" :class="plainClass">{{ formatDate(modelValue) }}</span>
+  <span v-else-if="!paged" :class="[fieldWrapperClass, 'cursor-pointer']">
     <span aria-hidden="true" :class="{ 'text-ink-placeholder': !modelValue }">
       {{ modelValue ? formatDate(modelValue) : placeholder }}
     </span>

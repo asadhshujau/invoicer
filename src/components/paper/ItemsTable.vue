@@ -1,13 +1,29 @@
 <script setup lang="ts">
 import { Plus } from '@lucide/vue'
 import { computed, nextTick, useId, useTemplateRef } from 'vue'
+import { useIsPaged } from '@/composables/useSheetMode'
 import { LIMITS } from '@/domain/invoice'
 import { useInvoiceStore } from '@/stores/invoice'
 import { useUiStore } from '@/stores/ui'
 import ItemRow from './ItemRow.vue'
 
 // The line items: column headings (in a wide sheet), the rows, and "Add line".
+// In the paged view: only the rows given (a page's share), with the headings above them
+// and no controls; the column the row menus take while editing is dropped.
+const props = defineProps<{ lineIds?: readonly string[] }>()
+
 const store = useInvoiceStore()
+const paged = useIsPaged()
+
+const rows = computed(() => {
+  const { items } = store.invoice
+  if (!props.lineIds) return items
+  const byId = new Map(items.map((item) => [item.id, item]))
+  return props.lineIds.flatMap((id) => byId.get(id) ?? [])
+})
+const numbers = computed(
+  () => new Map(store.invoice.items.map((item, index) => [item.id, index + 1])),
+)
 const ui = useUiStore()
 
 const headingId = useId()
@@ -53,7 +69,11 @@ function removeLine(id: string): void {
   <section
     ref="section"
     :aria-labelledby="headingId"
-    class="[--items-cols:minmax(0,1fr)_4.5em_7.5em_7.5em_2.75rem]"
+    :class="
+      paged
+        ? '[--items-cols:minmax(0,1fr)_4.5em_7.5em_7.5em]'
+        : '[--items-cols:minmax(0,1fr)_4.5em_7.5em_7.5em_2.75rem]'
+    "
   >
     <h2 :id="headingId" class="sr-only">Line items</h2>
 
@@ -61,6 +81,7 @@ function removeLine(id: string): void {
          must resolve at the same size as the rows'. -->
     <div
       aria-hidden="true"
+      data-items-head
       class="hidden grid-cols-(--items-cols) gap-x-3 border-b-2 border-accent pb-[0.4em] @table:grid [&>span]:text-sheet-xs [&>span]:font-medium [&>span]:tracking-[0.12em] [&>span]:text-ink-muted [&>span]:uppercase"
     >
       <span>Description</span>
@@ -71,12 +92,12 @@ function removeLine(id: string): void {
 
     <ol class="flex flex-col gap-3 @table:gap-0">
       <ItemRow
-        v-for="(item, index) in store.invoice.items"
+        v-for="item in rows"
         :key="item.id"
         :item="item"
-        :number="index + 1"
+        :number="numbers.get(item.id) ?? 0"
         :amount-minor="amounts.get(item.id) ?? 0"
-        :is-last="index === store.invoice.items.length - 1"
+        :is-last="item.id === store.invoice.items.at(-1)?.id"
         @add-after="addLine(item.id)"
         @duplicate="duplicateLine(item.id)"
         @remove="removeLine(item.id)"
@@ -84,6 +105,7 @@ function removeLine(id: string): void {
     </ol>
 
     <button
+      v-if="!paged"
       ref="addButton"
       type="button"
       :disabled="!store.canAddLine"
@@ -93,7 +115,7 @@ function removeLine(id: string): void {
       <Plus class="size-[1.1em]" aria-hidden="true" />
       Add line
     </button>
-    <p v-if="!store.canAddLine" class="mt-1 text-sheet-sm text-ink-muted">
+    <p v-if="!paged && !store.canAddLine" class="mt-1 text-sheet-sm text-ink-muted">
       An invoice can have up to {{ LIMITS.items }} lines.
     </p>
   </section>

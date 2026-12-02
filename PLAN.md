@@ -1,11 +1,13 @@
 # Invoicer — Implementation Plan
 
 **Status:** Approved 2026-12-02. Implementation starts at Phase 0.
-**Last updated:** 2026-12-02 (revision 12)
+**Last updated:** 2026-12-02 (revision 13)
 **Repository:** `git@github.com:asadhshujau/invoicer.git`
 **Site:** `https://invoicer.shujau.dev` (GitHub Pages, DNS on Cloudflare)
 
 A beautiful, local-first invoice maker. No login, no server. The invoice sheet on screen is the editor and is also exactly what gets exported to PDF.
+
+Revision 13 changes: the Phase 5 trial on an Android phone chose `html2canvas-pro`, PNG page images at 200 dpi, and measured about 0.3 MB per page (§3, §4.7, §5.5). On a phone, Settings moves to the top bar (§4.1). Phase 5 records how the pages are measured and drawn, that untouched lines and empty parties are not printed, what happens to a part taller than a page, and that jsPDF's unused extras are left out of the build (§5.5, §5.7).
 
 Revision 12 changes: the Phase 5 PDF trial page is published on its own to GitHub Pages at `asadhshujau.github.io/invoicer/trial/` by a workflow run by hand, so it can be tried on a phone without a cable. The app itself is not deployed until Phase 10 (§5.6, §7).
 
@@ -105,7 +107,7 @@ Revision 5 changes: English only (all Dhivehi-related decisions removed). Androi
 | Accessible primitives | Reka UI (headless) | Dialog, Popover, Switch, Tooltip, Toast, Menu. Styled by us. |
 | Drag and drop | `sortablejs` | Wrapped in `useSortableRows`. |
 | Offline | `vite-plugin-pwa` | Precaches the whole app; update prompt instead of silent reload. |
-| PDF file (phones) | `jspdf` plus one page-capture library | The capture library is chosen in the Phase 5 trial between `html2canvas-pro` and `modern-screenshot`, whichever is reliable in Chrome on Android. Both are loaded only when exporting. |
+| PDF file (phones) | `jspdf` plus `html2canvas-pro` | `html2canvas-pro` was chosen in the Phase 5 trial (2026-12-02): it saved, opened and shared correctly in Chrome on Android and from the installed app. `modern-screenshot` also worked but was not needed. Both libraries are loaded only when exporting. |
 | Sharing | Web Share API (built into the browser) | No dependency. |
 | Icons | Lucide (`@lucide/vue`) | `lucide-vue-next` is deprecated in favour of `@lucide/vue`, the same project's Vue package. |
 | Fonts | Self-hosted via Fontsource: Inter Variable, plus Source Serif 4 Variable for the Classic template | No CDN: works offline and makes no third-party requests. |
@@ -150,7 +152,7 @@ No router (single screen) and no backend. Any dependency not in this table needs
 
 - **One column, no sideways scrolling, no pinching.** The sheet reflows for editing; line items become cards instead of a cramped table.
 - **Bottom action bar** within thumb reach: Edit / Preview switch, Mark as paid, and the primary **Save PDF**, which saves the invoice to the phone as a PDF file without going through any print screen (§4.7). New and the less-used actions sit in the top-bar menu.
-- Until those actions arrive (Phases 5 and 6), the bar holds **Settings**. Where Settings sits once the bar is full is settled in Phase 5.
+- **Settings** sits in the top bar on a phone, as an icon button next to the menu (⋯), so the bottom bar keeps Preview, Mark as paid and Save PDF.
 - The bar **steps aside while the on-screen keyboard is up** (a text field has focus and the page has shrunk), so it never sits between the keyboard and the field. Focus alone is not the signal: on Android, Back closes the keyboard but leaves focus in the field.
 - **Preview** shows the real page, scaled to fit the screen, as it will export. Editing happens in the comfortable reflowed view; Preview is the proof.
 - **Settings** open as a bottom sheet that can be swiped away.
@@ -303,7 +305,7 @@ Common to both:
 - A phone exports the same full-page layout as a computer, not the reflowed editing view.
 - Colours, logos and the stamp are preserved; fonts and images are fully loaded first.
 
-**The trade-off, stated plainly.** In the PDF saved from a phone, each page is a high-resolution picture of the invoice. It looks sharp on screen and prints well, but its text cannot be selected or searched, and files are larger (roughly 0.3–1 MB per page, to be measured in Phase 5). The print view on a computer still gives real, selectable text and small files. Selectable text in the phone PDF would mean drawing every template a second time with a PDF library; that is listed in §9.
+**The trade-off, stated plainly.** In the PDF saved from a phone, each page is a high-resolution picture of the invoice. It looks sharp on screen and prints well, but its text cannot be selected or searched, and files are larger (about 0.3 MB per page, measured in the Phase 5 trial on an Android phone). The print view on a computer still gives real, selectable text and small files. Selectable text in the phone PDF would mean drawing every template a second time with a PDF library; that is listed in §9.
 
 ### 4.8 New invoice
 
@@ -482,13 +484,17 @@ The sheet has two renderings built from the same components and the same data:
 Paging:
 
 - `usePagination` measures the rendered blocks (header, each line item, totals, payments, footer) and assigns them to pages: rows never split, the items header repeats on each page, totals and signature stay together, every page has full margins.
+- The pages are measured from a hidden copy of the paged sheet, laid out at true page width. Measuring stops while print styles apply, because the copy is hidden then. Any change to the invoice, a font or an image measures again.
+- What is not printed: a line nobody has typed into, a party with nothing filled in, and an empty detail together with its label (TIN, due date, reference, notes…). A line's GST treatment shows only when it is Zero-rated or Exempt.
+- A part taller than a whole page (possible only with very long text) starts its own page and is cut off at its foot; Preview and the export sheet say which part, so it can be shortened.
+- Touch sizing (16 px type, 44 px targets) applies only to the editing view, through a `touch-edit:` variant, so a phone exports exactly the pages a computer does.
 - Each editable field has a plain-text twin used in the paged view, so long text is never clipped and placeholders, controls, drag handles and the GST checklist never appear.
 - The page layout uses **container queries, never viewport breakpoints**, so the paged view is identical on a phone and a computer. The sheet has two steps, defined once as tokens: **table** (`--container-table`, 38rem), where line items become a table and the header splits into two columns, and **paper** (`--container-paper`, 200mm), where the sheet is the real page with margins in mm and type in pt.
 - In the editing view on a touch screen, the sheet's type stays at 16 px even at paper width (a tablet), so no field is too small to type in. The paged view does not follow this.
 
 PDF file (phones, and "Download PDF file" on a computer):
 
-- Each page element is captured as an image at print resolution (about 200 dpi or better, kept within the canvas limits of phone browsers), one page at a time to keep memory low, and placed on a PDF page of the matching size.
+- Each page element is captured as a PNG image at 200 dpi (chosen in the Phase 5 trial: sharp text, and no larger than JPEG because a page is mostly white), one page at a time to keep memory low, and placed on a PDF page of the matching size.
 - Fonts and images are fully loaded before capture. The PDF code is loaded only when the export sheet opens, and is part of the offline cache.
 - **Save to phone** downloads the file. **Share** uses the Web Share API with the file attached; it must start from a direct tap, which is why the file is built first and the buttons are enabled once it is ready. Where a browser cannot share files, only Save is shown.
 
@@ -498,6 +504,7 @@ Print view (computers, and "Print" on a phone where supported):
 - Before printing: wait for fonts and images, set the document title for the filename, restore it afterwards.
 - `print-color-adjust: exact` keeps the accent colour and the stamp.
 - If the print view does not open (the browser ignores the request), the app says so and offers the PDF file instead.
+- jsPDF's optional extras (`html2canvas`, `dompurify`, `canvg`), used only by features the app never calls, are pointed at an empty module in `vite.config.ts`, so about 380 kB is never built or cached.
 
 ### 5.6 Offline and deployment
 
@@ -525,24 +532,25 @@ src/
   App.vue
   domain/         invoice.ts  money.ts  currency.ts  gst.ts  totals.ts  payments.ts
                   numbering.ts  dates.ts  defaults.ts  checklist.ts  lines.ts  summary.ts  page.ts
-                  images.ts
+                  images.ts  pagination.ts  fileName.ts
                   schema.ts  migrations.ts  example.ts  ids.ts  test-fixtures.ts
                   fixtures/       frozen records of each stored schema version
   storage/        db.ts  meta.ts  invoiceRepository.ts  assetRepository.ts  prefs.ts  backup.ts
-  stores/         invoice.ts  assets.ts  ui.ts    (ui: panels and the undo toast)
+  stores/         invoice.ts  assets.ts  ui.ts    (ui: panels, Edit / Preview, dialogs and the undo toast)
   composables/    useAutosave.ts  usePagination.ts  usePdfFile.ts  useShare.ts  usePrint.ts
                   useTheme.ts  useShortcuts.ts  useSortableRows.ts  useAppUpdate.ts
                   useMediaQuery.ts  useNumericText.ts  useSoftKeyboard.ts  usePageStyle.ts
-                  useImageFile.ts
+                  useImageFile.ts  useSheetMode.ts  useExport.ts
   components/
     app/          AppBar  BottomActionBar  SettingsPanel  GstChecklist  NewInvoiceDialog
-                  ExportSheet  SaveIndicator  PaidButton  OverflowMenu  UpdateToast  UndoToast
-    paper/        InvoicePaper  PagedInvoice  PartyBlock  LogoSlot  InvoiceMeta  ItemsTable  ItemRow
+                  ExportSheet  PrintDialogs  SaveIndicator  PaidButton  OverflowMenu  UpdateToast  UndoToast
+    paper/        InvoicePaper  PagedInvoice  PageMeasure  PagePreview  PartyBlock  LogoSlot  InvoiceMeta  ItemsTable  ItemRow
                   TotalsBlock  PaymentsBlock  NotesBlock  SignatureBlock  PaidStamp
                   templates/  ClassicTemplate  ModernTemplate  MinimalTemplate
     fields/       EditableText  EditableMultiline  EditableMoney  EditableNumber  EditableDate  EditableSelect
     ui/           Button  IconButton  Dialog  BottomSheet  Popover  Switch  SegmentedControl  Tooltip
   styles/         main.css  print.css
+  stubs/          unused.ts    (stands in for jsPDF's unused extras)
 e2e/
 test/             setup for the component and store tests
 .github/workflows/deploy.yml
@@ -583,6 +591,7 @@ Each phase ends with typecheck, lint and tests passing, a check in a real browse
 **Two things to prove first in Phase 5, before building the rest of it:**
 
 1. **Saving a PDF on Android.** A short trial on a real Android phone, in Chrome and from the app installed to the home screen: capture a page with a logo, the stamp and the accent colour; build the PDF; save it; open it; send it through WhatsApp. The trial picks the capture library (`html2canvas-pro` or `modern-screenshot`), settles the resolution and measures the file size. This is the riskiest part of the project and the one part that cannot be checked from a computer, so it needs you or the client with a phone. The trial page is published for this (§5.6), so the phone only needs a link. If neither library is reliable, I stop and bring the options back to you.
+   *Done 2026-12-02:* everything worked in Chrome and from the installed app, including WhatsApp, Viber and Telegram. Chosen: `html2canvas-pro`, PNG at 200 dpi; three A4 pages made an 872 KB file in 1.6 s.
 2. **Pagination accuracy.** Measured page breaks must match what is captured and printed, including after fonts load and with long descriptions.
 
 ---

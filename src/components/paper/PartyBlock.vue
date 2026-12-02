@@ -2,14 +2,21 @@
 import { computed, useId } from 'vue'
 import EditableMultiline from '@/components/fields/EditableMultiline.vue'
 import EditableText from '@/components/fields/EditableText.vue'
+import { useIsPaged } from '@/composables/useSheetMode'
 import { useInvoiceStore, type PartySide } from '@/stores/invoice'
 import LogoSlot from './LogoSlot.vue'
 
-// The seller ("From") or the buyer ("Bill to"), with the party's logo on top.
+// The seller ("From") or the buyer ("Bill to"), with the party's logo on top. In the
+// paged view a party with nothing filled in is left out, and so is an empty TIN.
 const props = defineProps<{ side: PartySide }>()
 
 const store = useInvoiceStore()
 const party = computed(() => store.invoice[props.side])
+const paged = useIsPaged()
+const hasContent = computed(() => {
+  const { logoAssetId, ...text } = party.value
+  return logoAssetId !== null || Object.values(text).some((value) => value.trim() !== '')
+})
 
 const WORDING = {
   from: { heading: 'From', name: 'Your business name', owner: 'Your' },
@@ -22,7 +29,7 @@ const tinId = useId()
 </script>
 
 <template>
-  <section :aria-labelledby="headingId" class="flex flex-col">
+  <section v-if="!paged || hasContent" :aria-labelledby="headingId" class="flex flex-col">
     <LogoSlot :side="side" class="mb-3" />
     <h2
       :id="headingId"
@@ -48,7 +55,7 @@ const tinId = useId()
       autocomplete="off"
       @update:model-value="store.updateParty(side, { address: $event })"
     />
-    <div class="flex items-center gap-[0.5em]">
+    <div v-if="!paged || party.tin.trim()" class="flex items-center gap-[0.5em]">
       <label :for="tinId" class="shrink-0 text-sheet-sm text-ink-muted">TIN</label>
       <EditableText
         :id="tinId"

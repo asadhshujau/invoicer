@@ -20,10 +20,13 @@ import type { GstTreatment, LineItem } from '@/domain/invoice'
 import { LIMITS } from '@/domain/invoice'
 import { lineFitsLimits } from '@/domain/lines'
 import { formatQuantity, parseQuantity } from '@/domain/money'
+import { useIsPaged } from '@/composables/useSheetMode'
 import { useInvoiceStore } from '@/stores/invoice'
 
 // One line item. A card in a narrow sheet (a phone), a table row in a wide one; the
 // switch is a container query on the sheet, so it never depends on the screen.
+// In the paged view: no menu, no labels, and the GST treatment only as a tag on a line
+// that is not standard.
 const props = defineProps<{
   item: LineItem
   /** Position on the invoice, from 1, used in accessible names. */
@@ -40,6 +43,16 @@ const emit = defineEmits<{
 }>()
 
 const store = useInvoiceStore()
+const paged = useIsPaged()
+const showsGst = computed(
+  () => store.invoice.gst !== null && (!paged || props.item.gstTreatment !== 'standard'),
+)
+const rowClass =
+  "group/row grid grid-cols-[4.75em_minmax(0,1fr)_auto] items-start gap-x-3 rounded-[0.5em] border border-rule p-3 [grid-template-areas:'desc_desc_menu'_'details_details_details'_'qty_price_price'_'gst_gst_amount'] @table:grid-cols-(--items-cols) @table:rounded-none @table:border-0 @table:border-b @table:px-0 @table:py-[0.4em]"
+// Written out in full so Tailwind finds both; the paged table has no menu column.
+const tableAreas = paged
+  ? "@table:[grid-template-areas:'desc_qty_price_amount'_'details_._._.'_'gst_._._.']"
+  : "@table:[grid-template-areas:'desc_qty_price_amount_menu'_'details_._._._.'_'gst_._._._.']"
 const currency = computed(() => store.invoice.currency)
 
 const treatmentOptions = (Object.keys(GST_TREATMENTS) as GstTreatment[]).map((value) => ({
@@ -86,10 +99,7 @@ const menuItemClass =
 </script>
 
 <template>
-  <li
-    :data-line-id="item.id"
-    class="group/row grid grid-cols-[4.75em_minmax(0,1fr)_auto] items-start gap-x-3 rounded-[0.5em] border border-rule p-3 [grid-template-areas:'desc_desc_menu'_'details_details_details'_'qty_price_price'_'gst_gst_amount'] @table:grid-cols-(--items-cols) @table:rounded-none @table:border-0 @table:border-b @table:px-0 @table:py-[0.4em] @table:[grid-template-areas:'desc_qty_price_amount_menu'_'details_._._._.'_'gst_._._._.']"
-  >
+  <li :data-line-id="item.id" :class="[rowClass, tableAreas]">
     <EditableText
       :model-value="item.description"
       :label="`Description, line ${number}`"
@@ -106,12 +116,12 @@ const menuItemClass =
       :label="`Details, line ${number}`"
       placeholder="Details (optional)"
       autocapitalize="sentences"
-      class="text-sheet-sm text-ink-muted [grid-area:details] pointer-coarse:text-base"
+      class="text-sheet-sm text-ink-muted [grid-area:details] touch-edit:text-base"
       @update:model-value="update({ details: $event })"
     />
 
     <div class="mt-2 [grid-area:qty] @table:mt-0">
-      <label :for="ids.quantity" class="text-sheet-xs text-ink-muted @table:sr-only">
+      <label v-if="!paged" :for="ids.quantity" class="text-sheet-xs text-ink-muted @table:sr-only">
         Quantity
       </label>
       <EditableNumber
@@ -125,7 +135,7 @@ const menuItemClass =
         placeholder="0"
         :show-message="false"
         :describedby="ids.messages"
-        class="@table:text-right pointer-coarse:bg-sheet-field"
+        class="@table:text-right touch-edit:bg-sheet-field"
         @update:model-value="update({ quantityMilli: $event })"
         @message="quantityMessage = $event"
         @keydown.enter="onEnter"
@@ -133,7 +143,7 @@ const menuItemClass =
     </div>
 
     <div class="mt-2 [grid-area:price] @table:mt-0">
-      <label :for="ids.price" class="text-sheet-xs text-ink-muted @table:sr-only">
+      <label v-if="!paged" :for="ids.price" class="text-sheet-xs text-ink-muted @table:sr-only">
         Unit price
       </label>
       <EditableMoney
@@ -144,21 +154,21 @@ const menuItemClass =
         :label="`Unit price, line ${number}`"
         :show-message="false"
         :describedby="ids.messages"
-        class="@table:text-right pointer-coarse:bg-sheet-field"
+        class="@table:text-right touch-edit:bg-sheet-field"
         @update:model-value="update({ unitPriceMinor: $event })"
         @message="priceMessage = $event"
         @keydown.enter="onEnter"
       />
     </div>
 
-    <div v-if="store.invoice.gst" class="mt-2 flex items-center [grid-area:gst] @table:mt-0">
+    <div v-if="showsGst" class="mt-2 flex items-center [grid-area:gst] @table:mt-0">
       <EditableSelect
         :model-value="item.gstTreatment"
         :options="treatmentOptions"
         :label="`GST, line ${number}`"
         fit
         :class="[
-          'text-sheet-xs pointer-coarse:text-base',
+          'text-sheet-xs touch-edit:text-base',
           item.gstTreatment === 'standard' ? 'text-ink-muted' : 'font-medium text-accent',
         ]"
         @update:model-value="update({ gstTreatment: $event })"
@@ -166,13 +176,14 @@ const menuItemClass =
     </div>
 
     <p
-      class="mt-2 flex items-center justify-end py-[0.1em] font-medium tabular-nums [grid-area:amount] @table:mt-0 @table:font-normal pointer-coarse:min-h-touch"
+      class="mt-2 flex items-center justify-end py-[0.1em] font-medium tabular-nums [grid-area:amount] @table:mt-0 @table:font-normal touch-edit:min-h-touch"
     >
       <span class="sr-only">Amount, line {{ number }}: </span>
       {{ formatMoney(amountMinor, currency) }}
     </p>
 
     <div
+      v-if="!paged"
       class="-mt-1 -mr-1 flex justify-end [grid-area:menu] @table:mt-0 @table:mr-0 @table:items-start"
     >
       <DropdownMenuRoot :modal="false">
@@ -180,7 +191,7 @@ const menuItemClass =
           <IconButton
             :label="`Actions, line ${number}`"
             tone="sheet"
-            class="@table:opacity-0 @table:group-focus-within/row:opacity-100 @table:group-hover/row:opacity-100 @table:data-[state=open]:opacity-100 pointer-coarse:opacity-100!"
+            class="@table:opacity-0 @table:group-focus-within/row:opacity-100 @table:group-hover/row:opacity-100 @table:data-[state=open]:opacity-100 touch-edit:opacity-100!"
           >
             <Ellipsis />
           </IconButton>
@@ -207,7 +218,7 @@ const menuItemClass =
     </div>
 
     <div
-      v-if="messages.length"
+      v-if="!paged && messages.length"
       :id="ids.messages"
       class="col-span-full mt-1 text-sheet-sm leading-snug text-sheet-danger"
     >

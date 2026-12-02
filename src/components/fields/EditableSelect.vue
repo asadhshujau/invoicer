@@ -1,9 +1,12 @@
 <script setup lang="ts" generic="T extends string">
 import { ChevronDown } from '@lucide/vue'
-import { fieldWrapperClass } from './fieldClasses'
+import { computed } from 'vue'
+import { useIsPaged } from '@/composables/useSheetMode'
+import { fieldWrapperClass, plainClass } from './fieldClasses'
 
 // A choice on the sheet, using the browser's own select so phones show their native
 // picker. Classes go to the visible wrapper; `id` goes to the select, for a <label for>.
+// In the paged view: the chosen option's label.
 const props = defineProps<{
   id?: string
   modelValue: T
@@ -14,6 +17,8 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{ 'update:modelValue': [value: T] }>()
+const paged = useIsPaged()
+const chosen = computed(() => props.options.find((option) => option.value === props.modelValue))
 
 function onChange(event: Event): void {
   const value = (event.target as HTMLSelectElement).value
@@ -23,13 +28,14 @@ function onChange(event: Event): void {
 </script>
 
 <template>
-  <span :class="[fieldWrapperClass, fit && 'w-auto!']">
+  <span v-if="paged" :class="plainClass">{{ chosen?.label }}</span>
+  <span v-else :class="[fieldWrapperClass, fit && 'w-auto!']">
     <select
       :id="id"
       :value="modelValue"
       :aria-label="label"
       :class="fit ? '[field-sizing:content]' : 'w-full'"
-      class="min-w-0 cursor-pointer appearance-none bg-transparent pr-[1.1em] text-inherit outline-none pointer-coarse:min-h-touch"
+      class="min-w-0 cursor-pointer appearance-none bg-transparent pr-[1.1em] text-inherit outline-none touch-edit:min-h-touch"
       @change="onChange"
     >
       <option v-for="option in options" :key="option.value" :value="option.value">

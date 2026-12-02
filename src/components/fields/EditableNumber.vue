@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, useId, watch } from 'vue'
 import { useNumericText } from '@/composables/useNumericText'
-import { fieldClass } from './fieldClasses'
+import { useIsPaged } from '@/composables/useSheetMode'
+import { fieldClass, plainClass } from './fieldClasses'
 
 // A number stored as a scaled integer: a quantity, a price, a rate. How it is read and
 // shown comes from the domain through `parse` and `format`. Attributes (class, id…) go
-// to the input, not the message below it.
+// to the input, not the message below it. In the paged view: the formatted value.
 defineOptions({ inheritAttrs: false })
 
 const props = withDefaults(
@@ -52,6 +53,7 @@ const { text, message, onInput, onFocus, onBlur } = useNumericText({
   commit: (value) => emit('update:modelValue', value),
 })
 
+const paged = useIsPaged()
 const messageId = useId()
 const describedBy = computed(() => {
   if (!message.value) return undefined
@@ -66,7 +68,11 @@ function handleInput(event: Event): void {
 </script>
 
 <template>
+  <span v-if="paged" v-bind="$attrs" :class="[plainClass, 'tabular-nums']">
+    {{ format(modelValue) }}
+  </span>
   <input
+    v-else
     v-bind="$attrs"
     type="text"
     inputmode="decimal"
@@ -82,7 +88,7 @@ function handleInput(event: Event): void {
     @blur="onBlur"
   />
   <p
-    v-if="showMessage && message"
+    v-if="!paged && showMessage && message"
     :id="messageId"
     class="mt-1 text-sheet-sm leading-snug text-sheet-danger"
   >

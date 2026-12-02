@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onScopeDispose, useTemplateRef, watch } from 'vue'
 import { LIMITS } from '@/domain/invoice'
-import { fieldClass } from './fieldClasses'
+import { useIsPaged } from '@/composables/useSheetMode'
+import { fieldClass, plainClass } from './fieldClasses'
 
 // Several lines of text (an address, notes). Grows with its content, never scrolls.
+// In the paged view: the text with its line breaks, or nothing when empty.
 const props = defineProps<{
   modelValue: string
   label?: string
@@ -12,11 +14,12 @@ const props = defineProps<{
 
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 
+const paged = useIsPaged()
 const textarea = useTemplateRef<HTMLTextAreaElement>('textarea')
 
 // Chrome sizes the field to its content with `field-sizing: content`. Elsewhere the
 // height is set by hand: on each change, and when the width changes the wrapping.
-const sizesItself = typeof CSS !== 'undefined' && CSS.supports('field-sizing', 'content')
+const sizesItself = paged || (typeof CSS !== 'undefined' && CSS.supports('field-sizing', 'content'))
 
 function fit(): void {
   const el = textarea.value
@@ -56,7 +59,14 @@ function onInput(event: Event): void {
 </script>
 
 <template>
+  <!-- v-text: formatting must never add whitespace inside pre-wrap. -->
+  <p
+    v-if="paged && modelValue.trim()"
+    :class="[plainClass, 'whitespace-pre-wrap']"
+    v-text="modelValue"
+  ></p>
   <textarea
+    v-else-if="!paged"
     ref="textarea"
     rows="1"
     :value="modelValue"

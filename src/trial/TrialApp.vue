@@ -213,10 +213,7 @@ onBeforeUnmount(releaseLatest)
         <SegmentedControl
           v-model="library"
           aria-labelledby="library-label"
-          :options="[
-            { value: 'html2canvas-pro', label: 'html2canvas-pro' },
-            { value: 'modern-screenshot', label: 'modern-screenshot' },
-          ]"
+          :options="[{ value: 'html2canvas-pro', label: 'html2canvas-pro' }]"
         />
       </div>
       <div class="flex flex-col gap-1.5">

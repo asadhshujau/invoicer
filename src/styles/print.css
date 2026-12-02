@@ -1,0 +1,40 @@
+/*
+ * The print view (PLAN.md §5.5): only the paged view prints, one page element per sheet
+ * of paper. The page size and the zero margin come from an @page rule kept in step with
+ * the invoice (usePrintSetup), so the browser adds no header or footer text.
+ */
+@media print {
+  html,
+  body {
+    background: var(--color-paper);
+  }
+
+  /* Everything but the pages: the app, dialogs, toasts. */
+  body > :not(#app),
+  #app > :not([data-print-root]) {
+    display: none !important;
+  }
+
+  [data-print-root] {
+    display: block !important;
+  }
+
+  [data-print-root] [data-paged] {
+    display: block;
+  }
+
+  [data-print-root] [data-page] {
+    break-after: page;
+    box-shadow: none;
+  }
+
+  [data-print-root] [data-page]:last-child {
+    break-after: auto;
+  }
+
+  /* Keeps the accent colour, rules and the stamp, which browsers drop to save ink. */
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

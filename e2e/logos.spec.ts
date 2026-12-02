@@ -294,8 +294,12 @@ test('the logo prints, its buttons and an empty slot do not', async ({ page }) =
     buffer: await makeImage(page, 100, 50),
   })
   await expect(image(slot(page, 'Your logo'))).toBeVisible()
+  // The print view prints the paged view alone (PLAN.md §5.5), not the editing sheet.
   await page.emulateMedia({ media: 'print' })
-  await expect(image(slot(page, 'Your logo'))).toBeVisible()
-  await expect(slot(page, 'Your logo').getByRole('button')).toHaveCount(0)
-  await expect(slot(page, 'Client logo')).toBeHidden()
+  const printed = page.locator('[data-print-root]')
+  await expect(sheet(page)).toBeHidden()
+  await expect(printed.getByRole('img', { name: 'Your logo' })).toBeVisible()
+  await expect(printed.getByRole('img', { name: 'Client logo' })).toHaveCount(0)
+  await expect(printed.getByRole('button')).toHaveCount(0)
+  await expect(printed.getByText('Add logo')).toHaveCount(0)
 })

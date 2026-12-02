@@ -1,0 +1,31 @@
+import { useUiStore } from '@/stores/ui'
+import { usePrint } from './usePrint'
+
+/**
+ * The ways out of the app as a PDF (PLAN.md §4.7). A phone's primary action builds the
+ * file (Save PDF); a computer's opens the print view (Export PDF), after a one-time hint
+ * about choosing "Save as PDF". Either can fall back to the other.
+ */
+export function useExport() {
+  const ui = useUiStore()
+  const { print } = usePrint()
+
+  function savePdfFile(): void {
+    ui.printDialog = null
+    ui.exportSheetOpen = true
+  }
+
+  async function openPrintView(): Promise<void> {
+    ui.printDialog = null
+    const opened = await print()
+    if (!opened) ui.printDialog = 'blocked'
+  }
+
+  /** Export PDF on a computer. */
+  function exportPdf(): void {
+    if (ui.printHintSeen) void openPrintView()
+    else ui.printDialog = 'hint'
+  }
+
+  return { savePdfFile, openPrintView, exportPdf }
+}

@@ -5,12 +5,13 @@ import SegmentedControl from '@/components/ui/SegmentedControl.vue'
 import { useNumericText } from '@/composables/useNumericText'
 import { CURRENCIES, CURRENCY_CODES } from '@/domain/currency'
 import { GST_PRESETS } from '@/domain/gst'
-import type { CurrencyCode, GstPreset } from '@/domain/invoice'
+import type { CurrencyCode, GstPreset, PageSize } from '@/domain/invoice'
 import { LIMITS } from '@/domain/invoice'
 import { formatPercent, formatScaled, parsePercent } from '@/domain/money'
+import { PAGE_SIZES } from '@/domain/page'
 import { useInvoiceStore } from '@/stores/invoice'
 
-// The invoice's settings: currency and GST. Shown in the bottom sheet on phones and in
+// The invoice's settings: currency, GST and page size. Shown in the bottom sheet on phones and in
 // the side panel on computers. More sections join in Phase 8.
 const store = useInvoiceStore()
 
@@ -18,6 +19,11 @@ const currencyOptions = CURRENCY_CODES.map((code) => ({
   value: code,
   label: code,
   title: CURRENCIES[code].name,
+}))
+
+const pageSizeOptions = (Object.keys(PAGE_SIZES) as PageSize[]).map((value) => ({
+  value,
+  label: PAGE_SIZES[value].label,
 }))
 
 type GstChoice = GstPreset | 'none'
@@ -53,7 +59,13 @@ const rate = useNumericText({
   commit: (value) => store.setGstRate(value),
 })
 
-const ids = { currency: useId(), gst: useId(), rate: useId(), rateMessage: useId() }
+const ids = {
+  currency: useId(),
+  pageSize: useId(),
+  gst: useId(),
+  rate: useId(),
+  rateMessage: useId(),
+}
 
 const sectionHeading = 'mb-2 text-sm font-semibold'
 const hint = 'mt-2 text-sm text-fg-muted'
@@ -124,6 +136,17 @@ const hint = 'mt-2 text-sm text-fg-muted'
       </div>
 
       <p :class="hint">Prices are entered without GST; it is added in the totals.</p>
+    </section>
+
+    <section>
+      <h3 :id="ids.pageSize" :class="sectionHeading">Page size</h3>
+      <SegmentedControl
+        :model-value="store.invoice.appearance.pageSize"
+        :options="pageSizeOptions"
+        :aria-labelledby="ids.pageSize"
+        class="w-full"
+        @update:model-value="store.setPageSize($event as PageSize)"
+      />
     </section>
   </div>
 </template>

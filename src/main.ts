@@ -5,6 +5,7 @@ import { createPinia } from 'pinia'
 import '@fontsource-variable/inter/wght.css'
 import '@fontsource-variable/source-serif-4/wght.css'
 import './styles/main.css'
+import './styles/print.css'
 
 import App from './App.vue'
 

@@ -1,5 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { makeStorageUnavailable, simulateReload, useFreshDatabase } from '@/storage/test-utils'
 import { useUiStore } from './ui'
 
 beforeEach(() => {
@@ -45,5 +46,31 @@ describe('undo offers', () => {
     expect(ui.toast?.message).toBe('Second')
     ui.dismissToast(first.id)
     expect(ui.toast?.message).toBe('Second')
+  })
+})
+
+describe('the print hint', () => {
+  it('is not seen at first, and is remembered once seen', async () => {
+    await useFreshDatabase()
+    const ui = useUiStore()
+    await ui.loadPrintHint()
+    expect(ui.printHintSeen).toBe(false)
+    await ui.markPrintHintSeen()
+
+    await simulateReload()
+    setActivePinia(createPinia())
+    const reloaded = useUiStore()
+    await reloaded.loadPrintHint()
+    expect(reloaded.printHintSeen).toBe(true)
+  })
+
+  it('counts as not seen, without an error, when storage cannot be used', async () => {
+    await useFreshDatabase()
+    await makeStorageUnavailable()
+    const ui = useUiStore()
+    await expect(ui.loadPrintHint()).resolves.toBeUndefined()
+    expect(ui.printHintSeen).toBe(false)
+    await expect(ui.markPrintHintSeen()).resolves.toBeUndefined()
+    expect(ui.printHintSeen).toBe(true)
   })
 })
