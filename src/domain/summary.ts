@@ -9,7 +9,8 @@ import type { Totals } from './totals'
  * they apply.
  */
 
-export type SummaryRowKind = 'amount' | 'deduction' | 'total'
+/** `balance` is the balance due: the figure the client acts on, so it stands out. */
+export type SummaryRowKind = 'amount' | 'deduction' | 'total' | 'balance'
 
 export interface SummaryRow {
   key: string
@@ -75,5 +76,18 @@ export function summaryRows(invoice: Invoice, totals: Totals): SummaryRow[] {
     amountMinor: totals.totalMinor,
     kind: 'total',
   })
+
+  // Shown as soon as there is a payment (PLAN.md §4.6).
+  if (invoice.payments.length > 0) {
+    rows.push(
+      { key: 'paid', label: 'Amount paid', amountMinor: totals.paidMinor, kind: 'amount' },
+      {
+        key: 'balance',
+        label: 'Balance due',
+        amountMinor: totals.balanceDueMinor,
+        kind: 'balance',
+      },
+    )
+  }
   return rows
 }

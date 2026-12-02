@@ -1,11 +1,13 @@
 # Invoicer — Implementation Plan
 
 **Status:** Approved 2026-12-02. Implementation starts at Phase 0.
-**Last updated:** 2026-12-02 (revision 13)
+**Last updated:** 2026-12-02 (revision 14)
 **Repository:** `git@github.com:asadhshujau/invoicer.git`
 **Site:** `https://invoicer.shujau.dev` (GitHub Pages, DNS on Cloudflare)
 
 A beautiful, local-first invoice maker. No login, no server. The invoice sheet on screen is the editor and is also exactly what gets exported to PDF.
+
+Revision 14 changes: Phase 6 records how payments appear on the page, what the phone's bottom bar shows for Mark as paid, and what Paid offers when the recorded payments settled the invoice (§4.1, §4.6).
 
 Revision 13 changes: the Phase 5 trial on an Android phone chose `html2canvas-pro`, PNG page images at 200 dpi, and measured about 0.3 MB per page (§3, §4.7, §5.5). On a phone, Settings moves to the top bar (§4.1). Phase 5 records how the pages are measured and drawn, that untouched lines and empty parties are not printed, what happens to a part taller than a page, and that jsPDF's unused extras are left out of the build (§5.5, §5.7).
 
@@ -152,6 +154,7 @@ No router (single screen) and no backend. Any dependency not in this table needs
 
 - **One column, no sideways scrolling, no pinching.** The sheet reflows for editing; line items become cards instead of a cramped table.
 - **Bottom action bar** within thumb reach: Edit / Preview switch, Mark as paid, and the primary **Save PDF**, which saves the invoice to the phone as a PDF file without going through any print screen (§4.7). New and the less-used actions sit in the top-bar menu.
+- On a phone the bar's paid control reads **Paid**, under an empty circle that fills with a tick once the invoice is paid, like a checkbox, so Edit / Preview, Paid and Save PDF fit side by side at 360 px. Its accessible name is "Mark as paid". On a computer the toolbar button reads **Mark as paid**.
 - **Settings** sits in the top bar on a phone, as an icon button next to the menu (⋯), so the bottom bar keeps Preview, Mark as paid and Save PDF.
 - The bar **steps aside while the on-screen keyboard is up** (a text field has focus and the page has shrunk), so it never sits between the keyboard and the field. Focus alone is not the signal: on Android, Back closes the keyboard but leaves focus in the field.
 - **Preview** shows the real page, scaled to fit the screen, as it will export. Editing happens in the comfortable reflowed view; Preview is the proof.
@@ -281,6 +284,8 @@ Calculation order (all in one tested function):
 - **Mark as paid** records one payment for whatever is still outstanding, dated today. Once the invoice is settled the button shows **Paid ✓**; pressing it offers **Mark as unpaid**, which removes that settling payment (undoable).
 - **PAID stamp:** a rotated rubber-stamp mark with the date of the final payment. It appears on the sheet and in the PDF whenever the balance due is zero, and disappears if the invoice is edited so that money is owed again.
 - A payment larger than the balance is flagged inline.
+- The page lists the payments (date, note, amount) under the totals, with **Balance due** in bold. A payment with no amount yet is not printed.
+- When the payments recorded by hand settled the invoice, there is no payment of Mark as paid's to take back, so pressing **Paid** explains that one must be deleted or changed instead.
 
 ### 4.7 Export to PDF
 

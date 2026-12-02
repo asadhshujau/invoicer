@@ -6,9 +6,10 @@ import { useExport } from '@/composables/useExport'
 import { useSoftKeyboardOpen } from '@/composables/useSoftKeyboard'
 import { useInvoiceStore } from '@/stores/invoice'
 import { useUiStore } from '@/stores/ui'
+import PaidButton from './PaidButton.vue'
 
-// Actions within thumb reach on phones and tablets (PLAN.md §4.1): Edit / Preview and
-// the primary Save PDF. Mark as paid joins them in Phase 6. Hidden while the on-screen
+// Actions within thumb reach on phones and tablets (PLAN.md §4.1): Edit / Preview,
+// Mark as paid and the primary Save PDF. Hidden while the on-screen
 // keyboard is up, so it never covers the field being typed in.
 const store = useInvoiceStore()
 const ui = useUiStore()
@@ -29,8 +30,9 @@ const views = [
     data-testid="bottom-bar"
   >
     <div class="flex h-16 items-center gap-2 px-3">
-      <SegmentedControl v-model="ui.view" :options="views" aria-label="View" />
-      <Button variant="primary" class="ml-auto" :disabled="!store.ready" @click="savePdfFile">
+      <SegmentedControl v-model="ui.view" :options="views" dense aria-label="View" />
+      <div class="ml-auto"><PaidButton compact /></div>
+      <Button variant="primary" :disabled="!store.ready" @click="savePdfFile">
         <Download aria-hidden="true" />
         Save PDF
       </Button>

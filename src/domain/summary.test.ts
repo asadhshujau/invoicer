@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fullInvoice, invoiceWith, line } from './test-fixtures'
+import { fullInvoice, invoiceWith, line, payment } from './test-fixtures'
 import { summaryRows } from './summary'
 import { computeTotals } from './totals'
 import type { Invoice } from './invoice'
@@ -34,8 +34,30 @@ describe('summaryRows', () => {
       'GST 8%',
       'Green tax',
       'Total (MVR)',
+      'Amount paid',
+      'Balance due',
     ])
     expect(rows.find((row) => row.key === 'discount')?.kind).toBe('deduction')
+  })
+
+  it('shows amount paid and balance due once there is a payment, the balance standing out', () => {
+    const items = [line(1000, 100_000)]
+    expect(rowsOf(invoiceWith({ items })).map((row) => row.key)).not.toContain('paid')
+
+    const invoice = invoiceWith({ items, payments: [payment('2026-12-03', 40_000)] })
+    expect(rowsOf(invoice).slice(-3)).toEqual([
+      { key: 'total', label: 'Total (MVR)', amountMinor: 108_000, kind: 'total' },
+      { key: 'paid', label: 'Amount paid', amountMinor: 40_000, kind: 'amount' },
+      { key: 'balance', label: 'Balance due', amountMinor: 68_000, kind: 'balance' },
+    ])
+  })
+
+  it('shows a balance of zero, never below, when more was paid than owed', () => {
+    const invoice = invoiceWith({
+      items: [line(1000, 10_000)],
+      payments: [payment('2026-12-03', 50_000)],
+    })
+    expect(rowsOf(invoice).at(-1)).toMatchObject({ key: 'balance', amountMinor: 0 })
   })
 
   it('takes every amount from computeTotals', () => {
@@ -52,6 +74,8 @@ describe('summaryRows', () => {
       exempt: totals.exemptMinor,
       gst: totals.gstMinor,
       total: totals.totalMinor,
+      paid: totals.paidMinor,
+      balance: totals.balanceDueMinor,
     })
   })
 

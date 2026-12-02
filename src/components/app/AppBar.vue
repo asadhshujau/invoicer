@@ -6,10 +6,11 @@ import { useExport } from '@/composables/useExport'
 import { useInvoiceStore } from '@/stores/invoice'
 import { useUiStore } from '@/stores/ui'
 import OverflowMenu from './OverflowMenu.vue'
+import PaidButton from './PaidButton.vue'
 import SaveIndicator from './SaveIndicator.vue'
 
 // The slim top bar: app name and save state. On a phone, Settings and the menu; on a
-// computer, the settings panel toggle, the menu and the primary Export PDF.
+// computer, the settings panel toggle, Mark as paid, the menu and the primary Export PDF.
 defineProps<{ settingsPanelId: string }>()
 
 const store = useInvoiceStore()
@@ -44,6 +45,9 @@ const { exportPdf } = useExport()
             <PanelRightOpen v-else aria-hidden="true" />
             Settings
           </Button>
+        </div>
+        <div class="hidden lg:block">
+          <PaidButton />
         </div>
         <OverflowMenu />
         <div class="hidden lg:block">

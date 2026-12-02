@@ -5,6 +5,7 @@ import { useIsPaged } from '@/composables/useSheetMode'
 import InvoiceMeta from '../InvoiceMeta.vue'
 import ItemsTable from '../ItemsTable.vue'
 import NotesBlock from '../NotesBlock.vue'
+import PaymentsBlock from '../PaymentsBlock.vue'
 import PartyBlock from '../PartyBlock.vue'
 import TotalsBlock from '../TotalsBlock.vue'
 
@@ -30,6 +31,7 @@ const WHOLE_SHEET: readonly PageSegment[] = [
   { kind: 'header' },
   { kind: 'rows', ids: [] },
   { kind: 'totals' },
+  { kind: 'payments' },
   { kind: 'notes' },
 ]
 const shown = computed(() => props.segments ?? WHOLE_SHEET)
@@ -65,6 +67,7 @@ const pageClass = 'h-(--page-height) overflow-hidden *:first:mt-0'
         class="mt-10"
       />
       <TotalsBlock v-else-if="segment.kind === 'totals'" data-block="totals" class="mt-6" />
+      <PaymentsBlock v-else-if="segment.kind === 'payments'" data-block="payments" class="mt-8" />
       <NotesBlock v-else data-block="notes" class="mt-10" />
     </template>
   </article>

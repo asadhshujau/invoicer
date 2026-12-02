@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef, toRaw } from 'vue'
-import { dueDateForTerms, isIsoDate } from '@/domain/dates'
+import { dueDateForTerms, isIsoDate, todayIso } from '@/domain/dates'
 import { createBlankInvoice, createLineItem } from '@/domain/defaults'
 import { gstForPreset, titleAfterGstChange } from '@/domain/gst'
 import {
@@ -16,10 +16,12 @@ import type {
   LineItem,
   PageSize,
   Party,
+  Payment,
   PaymentTerms,
 } from '@/domain/invoice'
 import { LIMITS } from '@/domain/invoice'
 import { duplicateLineItem, isBlankLine, lineFitsLimits } from '@/domain/lines'
+import { createPayment, hasSettlingPayment, markAsPaid as settle } from '@/domain/payments'
 import { computeTotals } from '@/domain/totals'
 import { requestPersistentStorage } from '@/storage/db'
 import { loadCurrentInvoice, saveCurrentInvoice } from '@/storage/invoiceRepository'
@@ -64,6 +66,14 @@ export interface RemovedLine {
   replacementId: string | null
 }
 
+export type PaymentPatch = Partial<Pick<Payment, 'date' | 'amountMinor' | 'note'>>
+
+/** A payment taken out (deleted, or by Mark as unpaid), and where it was. */
+export interface RemovedPayment {
+  payment: Payment
+  index: number
+}
+
 /** What removeLogo took out, so restoreLogo can put it back. */
 export interface RemovedLogo {
   side: PartySide
@@ -102,6 +112,9 @@ export const useInvoiceStore = defineStore('invoice', () => {
   /** Every calculated number on the sheet (PLAN.md §4.5). */
   const totals = computed(() => computeTotals(invoice.value))
   const canAddLine = computed(() => invoice.value.items.length < LIMITS.items)
+  const canAddPayment = computed(() => invoice.value.payments.length < LIMITS.payments)
+  /** Whether Mark as unpaid has a payment of its own to take back. */
+  const canMarkUnpaid = computed(() => hasSettlingPayment(invoice.value.payments))
 
   let loading: Promise<void> | null = null
   let inFlight: Promise<void> | null = null
@@ -350,6 +363,79 @@ export const useInvoiceStore = defineStore('invoice', () => {
     })
   }
 
+  function findPayment(id: string): Payment | undefined {
+    return invoice.value.payments.find((payment) => payment.id === id)
+  }
+
+  /**
+   * Records a payment dated today, with no amount yet. Returns its id, or null when the
+   * invoice already has as many payments as it may.
+   */
+  function addPayment(): string | null {
+    if (!canAddPayment.value) return null
+    const payment = createPayment(todayIso())
+    change((draft) => {
+      draft.payments.push(payment)
+    })
+    return payment.id
+  }
+
+  /** Changes a payment. Refused (false) for a date that is not one or an amount out of range. */
+  function updatePayment(id: string, patch: PaymentPatch): boolean {
+    const payment = findPayment(id)
+    if (!payment) return false
+    if (patch.date !== undefined && !isIsoDate(patch.date)) return false
+    if (patch.amountMinor !== undefined) {
+      const amount = patch.amountMinor
+      if (!Number.isSafeInteger(amount) || amount < 0 || amount > LIMITS.amountMinor) return false
+    }
+    change(() => Object.assign(payment, patch))
+    return true
+  }
+
+  function takePayments(predicate: (payment: Payment) => boolean): RemovedPayment[] {
+    const removed = invoice.value.payments.flatMap((payment, index) =>
+      predicate(payment) ? [{ payment: structuredClone(toRaw(payment)), index }] : [],
+    )
+    if (removed.length === 0) return []
+    change((draft) => {
+      draft.payments = draft.payments.filter((payment) => !predicate(payment))
+    })
+    return removed
+  }
+
+  function removePayment(id: string): RemovedPayment | null {
+    return takePayments((payment) => payment.id === id)[0] ?? null
+  }
+
+  /** Undoes removePayment or markAsUnpaid, putting each payment back where it was. */
+  function restorePayments(removed: readonly RemovedPayment[]): void {
+    const missing = removed.filter(({ payment }) => !findPayment(payment.id))
+    if (missing.length === 0) return
+    change((draft) => {
+      for (const { payment, index } of [...missing].sort((a, b) => a.index - b.index)) {
+        draft.payments.splice(Math.min(index, draft.payments.length), 0, structuredClone(payment))
+      }
+    })
+  }
+
+  /**
+   * Mark as paid (PLAN.md §4.6): one payment for whatever is still owed, dated today.
+   * False when nothing is owed, or the invoice cannot take another payment.
+   */
+  function markAsPaid(): boolean {
+    if (totals.value.balanceDueMinor === 0 || !canAddPayment.value) return false
+    change((draft) => {
+      draft.payments = settle(draft.payments, totals.value.totalMinor, todayIso())
+    })
+    return true
+  }
+
+  /** Mark as unpaid: takes back the payments Mark as paid added, for an undo to restore. */
+  function markAsUnpaid(): RemovedPayment[] {
+    return takePayments((payment) => payment.settling)
+  }
+
   /** Frees an image's memory once nothing on the invoice shows it. */
   function releaseIfUnused(id: string): void {
     if (!referencedAssetIds(invoice.value).includes(id)) assets.release(id)
@@ -415,6 +501,8 @@ export const useInvoiceStore = defineStore('invoice', () => {
     invoice,
     totals,
     canAddLine,
+    canAddPayment,
+    canMarkUnpaid,
     loadState,
     storageIssue,
     revision,
@@ -432,6 +520,12 @@ export const useInvoiceStore = defineStore('invoice', () => {
     setDueDate,
     setCurrency,
     setPageSize,
+    addPayment,
+    updatePayment,
+    removePayment,
+    restorePayments,
+    markAsPaid,
+    markAsUnpaid,
     setGst,
     setGstRate,
     addLine,

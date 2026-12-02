@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { createLineItem } from '@/domain/defaults'
-import { fullInvoice, line } from '@/domain/test-fixtures'
+import { fullInvoice, line, payment } from '@/domain/test-fixtures'
 import { providePagination } from '@/composables/usePagination'
 import { useInvoiceStore } from '@/stores/invoice'
 import type { Invoice } from '@/domain/invoice'
@@ -126,6 +126,52 @@ describe('the paged view', () => {
     expect(wrapper.findAll('[data-page]')).toHaveLength(1)
     expect(wrapper.findAll('[data-block="header"]')).toHaveLength(1)
     expect(wrapper.findAll('[data-block="totals"]')).toHaveLength(1)
+  })
+})
+
+describe('payments on the page', () => {
+  const owing = () =>
+    invoiceWith({
+      items: [line(1000, 100_000)],
+      discount: null,
+      serviceCharge: null,
+      extraCharges: [],
+      payments: [],
+    })
+
+  it('stamps PAID, with the date of the last payment, only once the balance is settled', async () => {
+    const partly = await render({ ...owing(), payments: [payment('2026-12-03', 50_000)] })
+    expect(partly.find('[data-testid="paid-stamp"]').exists()).toBe(false)
+    expect(partly.get('[data-row="balance"]').text()).toContain('580.00')
+
+    const settled = await render({
+      ...owing(),
+      payments: [payment('2026-12-09', 50_000), payment('2026-12-04', 58_000)],
+    })
+    expect(settled.get('[data-testid="paid-stamp"]').text()).toMatch(/Paid\s*on 9 Dec 2026/)
+  })
+
+  it('never stamps an invoice with nothing to pay', async () => {
+    const blank = await render(
+      invoiceWith({ items: [createLineItem()], extraCharges: [], payments: [] }),
+    )
+    expect(blank.find('[data-testid="paid-stamp"]').exists()).toBe(false)
+  })
+
+  it('lists the payments that have an amount, and leaves the block out when none has', async () => {
+    const listed = await render({
+      ...owing(),
+      payments: [
+        { ...payment('2026-12-03', 50_000), note: 'Bank transfer' },
+        payment('2026-12-04', 0),
+      ],
+    })
+    expect(listed.findAll('[data-payment-id]')).toHaveLength(1)
+    expect(listed.get('[data-block="payments"]').text()).toContain('Bank transfer')
+    expect(listed.get('[data-block="payments"]').findAll('button, input')).toHaveLength(0)
+
+    const none = await render({ ...owing(), payments: [payment('2026-12-04', 0)] })
+    expect(none.find('[data-block="payments"]').exists()).toBe(false)
   })
 })
 

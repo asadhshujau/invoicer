@@ -2,10 +2,12 @@
 import { RadioGroupItem, RadioGroupRoot } from 'reka-ui'
 
 // A row of mutually exclusive choices (a radio group underneath). Arrow keys move
-// between them. Give it a name with aria-label or aria-labelledby.
+// between them. Give it a name with aria-label or aria-labelledby. `dense` sizes each
+// choice to its word, with less padding, for a crowded bar.
 const props = defineProps<{
   modelValue: T
   options: readonly { value: T; label: string; title?: string }[]
+  dense?: boolean
 }>()
 
 const emit = defineEmits<{ 'update:modelValue': [value: T] }>()
@@ -20,7 +22,8 @@ function onUpdate(value: unknown): void {
   <RadioGroupRoot
     :model-value="modelValue"
     orientation="horizontal"
-    class="inline-grid auto-cols-fr grid-flow-col gap-1 rounded-control border border-border bg-surface-muted p-1"
+    :class="dense ? 'auto-cols-auto' : 'auto-cols-fr'"
+    class="inline-grid grid-flow-col gap-1 rounded-control border border-border bg-surface-muted p-1"
     @update:model-value="onUpdate"
   >
     <RadioGroupItem
@@ -28,7 +31,8 @@ function onUpdate(value: unknown): void {
       :key="option.value"
       :value="option.value"
       :title="option.title"
-      class="min-h-touch rounded-[calc(var(--radius-control)-0.25rem)] px-4 text-sm font-medium text-fg-muted transition-colors outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus data-[state=checked]:bg-surface data-[state=checked]:text-fg data-[state=checked]:ring-1 data-[state=checked]:ring-border-strong pointer-fine:min-h-8"
+      :class="dense ? 'px-3' : 'px-4'"
+      class="min-h-touch rounded-[calc(var(--radius-control)-0.25rem)] text-sm font-medium text-fg-muted transition-colors outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus data-[state=checked]:bg-surface data-[state=checked]:text-fg data-[state=checked]:ring-1 data-[state=checked]:ring-border-strong pointer-fine:min-h-8"
     >
       {{ option.label }}
     </RadioGroupItem>

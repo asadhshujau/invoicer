@@ -27,6 +27,7 @@ export type PageSegment =
   | { kind: 'header' }
   | { kind: 'rows'; ids: readonly string[] }
   | { kind: 'totals' }
+  | { kind: 'payments' }
   | { kind: 'notes' }
 
 export interface Pagination {
@@ -56,7 +57,7 @@ function segmentsFor(keys: readonly string[]): PageSegment[] {
       const last = segments.at(-1)
       if (last?.kind === 'rows') segments[segments.length - 1] = { ...last, ids: [...last.ids, id] }
       else segments.push({ kind: 'rows', ids: [id] })
-    } else if (key === 'header' || key === 'totals' || key === 'notes') {
+    } else if (key === 'header' || key === 'totals' || key === 'payments' || key === 'notes') {
       segments.push({ kind: key })
     }
   }
@@ -83,6 +84,7 @@ function createPagination(): Pagination {
       ? [{ kind: 'rows', ids: printedLineIds.value } as const]
       : []),
     { kind: 'totals' },
+    { kind: 'payments' },
     { kind: 'notes' },
   ])
 
