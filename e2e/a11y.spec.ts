@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { buildPdfFile, openWith } from './helpers'
+import { buildPdfFile, openInstalled, openWith, serveBuild } from './helpers'
 
 // The accessibility scan (Phase 9, PLAN.md §8): axe-core against WCAG 2.2 A and AA, in
 // each state of the app a person meets, at phone size and on a computer, in light and
@@ -79,6 +79,18 @@ for (const theme of ['light', 'dark'] as const) {
       }
       await buildPdfFile(page, isMobile)
       await scan(page, 'export sheet')
+    })
+
+    test('the update toast', async ({ page }) => {
+      const served = await serveBuild()
+      try {
+        await openInstalled(page, served.url)
+        await served.publishNewVersion(page)
+        await expect(page.getByTestId('update-toast')).toBeVisible()
+        await scan(page, 'update toast')
+      } finally {
+        await served.close()
+      }
     })
 
     test('the keyboard shortcuts and the undo toast', async ({ page, isMobile }) => {

@@ -1,17 +1,19 @@
-# Publishes the app's current build to GitHub Pages for testing on a phone, at
-# https://asadhshujau.github.io/invoicer/ (PLAN.md §5.6). Run by hand from the Actions
-# tab; a push deploys nothing. Invoices typed in there are test data: they stay with that
-# address. Phase 10 replaces this with the release deploy to invoicer.shujau.dev.
-name: Deploy test build
+# Releases the app: every push to main is checked, built and deployed to GitHub Pages at
+# https://invoicer.shujau.dev (PLAN.md §5.6). A failing check stops the deploy, and the
+# live site keeps the last version that passed. Open copies of the app see the new
+# version through the update toast; nothing reloads by itself.
+name: Deploy
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
   pages: write
   id-token: write
 
+# One deploy at a time; a newer push waits rather than cancelling one halfway.
 concurrency:
   group: pages
   cancel-in-progress: false

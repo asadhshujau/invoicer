@@ -1,5 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { extname, join, normalize } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { expect, type Download, type Page } from '@playwright/test'
 
 // Shared by the end-to-end specs: a stored invoice to start from, and ways to make and
@@ -172,3 +176,69 @@ export async function printToPdf(page: Page) {
   await page.emulateMedia({ media: 'screen' })
   return readPdf(bytes)
 }
+
+/** Opens the app and waits until its files are stored and it controls the page. */
+export async function openInstalled(page: Page, url = './') {
+  await page.goto(url)
+  await expect(page.getByTestId('sheet')).toBeVisible()
+  await page.evaluate(() => navigator.serviceWorker.ready)
+  // The first visit is not controlled by the worker it installed; the next load is.
+  if (!(await page.evaluate(() => navigator.serviceWorker.controller !== null))) {
+    await page.reload()
+    await expect(page.getByTestId('sheet')).toBeVisible()
+  }
+  expect(await page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true)
+}
+
+const dist = fileURLToPath(new URL('../dist/', import.meta.url))
+const TYPES: Record<string, string> = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.woff2': 'font/woff2',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.webmanifest': 'application/manifest+json',
+}
+
+/**
+ * The build served on an address of its own, as GitHub Pages serves it, where a test can
+ * publish a new version. Playwright's routing does not see the browser fetching sw.js to
+ * check for updates, and the shared preview server must not change under other tests.
+ */
+export async function serveBuild() {
+  let version = 0
+  const server = createServer((request, response) => {
+    void (async () => {
+      const path = new URL(request.url ?? '/', 'http://localhost').pathname
+      const file = normalize(join(dist, path.endsWith('/') ? `${path}index.html` : path))
+      try {
+        if (!file.startsWith(dist)) throw new Error('outside the build')
+        let body: Buffer | string = await readFile(file)
+        // Every deploy changes sw.js, if only its list of files; that is what the
+        // browser compares.
+        if (path.endsWith('/sw.js') && version > 0) body = `${body.toString()}\n// v${version}\n`
+        response.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'text/plain' })
+        response.end(body)
+      } catch {
+        response.writeHead(404).end()
+      }
+    })()
+  })
+  await new Promise<void>((resolve) => server.listen(0, 'localhost', resolve))
+  const { port } = server.address() as AddressInfo
+  return {
+    url: `http://localhost:${port}/`,
+    /** Deploys a new version and has the browser check for it, as on its next visit. */
+    async publishNewVersion(page: Page) {
+      version += 1
+      await page.evaluate(async () => {
+        const registration = await navigator.serviceWorker.getRegistration()
+        await registration?.update()
+      })
+    },
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+  }
+}
+
+export type ServedBuild = Awaited<ReturnType<typeof serveBuild>>

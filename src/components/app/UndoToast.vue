@@ -3,7 +3,8 @@ import { ToastAction, ToastDescription, ToastProvider, ToastRoot, ToastViewport 
 import { UNDO_DURATION_MS, useUiStore } from '@/stores/ui'
 
 // "Line deleted · Undo". One at a time: a newer offer replaces the last. Sits above the
-// bottom action bar on phones. A toast that only tells (ui.notify) has no button.
+// bottom action bar on phones. A toast that only tells (ui.notify) has no button. The
+// default slot holds other toasts that share the viewport (UpdateToast).
 const ui = useUiStore()
 
 function onOpenChange(id: number, open: boolean): void {
@@ -37,8 +38,9 @@ function onOpenChange(id: number, open: boolean): void {
         </button>
       </ToastAction>
     </ToastRoot>
+    <slot />
     <ToastViewport
-      class="pointer-events-none fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 flex flex-col items-center px-3 outline-none lg:bottom-6"
+      class="pointer-events-none fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 flex flex-col items-center gap-2 px-3 outline-none lg:bottom-6"
     />
   </ToastProvider>
 </template>

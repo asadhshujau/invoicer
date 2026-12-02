@@ -28,13 +28,15 @@ npm run dev
 | `npm run test`      | Unit tests (Vitest)                             |
 | `npm run e2e`       | End-to-end tests (Playwright), phone size first |
 
-## Test build on a phone
+## Release
 
-Before the release in Phase 10, the current build can be published for testing on a phone by running **Deploy test build** by hand from the Actions tab (it checks typecheck, lint and tests first). It is served at:
+A push to `main` is a release: the **Deploy** workflow runs typecheck, lint and unit tests, builds, and publishes to GitHub Pages at **https://invoicer.shujau.dev**. A failing check stops the deploy. Copies of the app that are already open show **Update now**; nothing reloads by itself.
 
-**https://asadhshujau.github.io/invoicer/**
+## Offline and icons
 
-Invoices typed in there are test data: browser storage belongs to the web address, so they will not appear at `invoicer.shujau.dev` later. A push to `main` deploys nothing yet.
+The production build precaches every file with a service worker (`vite-plugin-pwa`), so after the first visit the app opens and works with no connection, and it can be installed. `npm run dev` does not register the service worker; `npm run e2e` tests against the production build, offline included.
+
+The manifest's icons in `public/icons/` are drawn from `public/favicon.svg` and `scripts/icons/maskable.svg`. After changing either, run `node scripts/make-icons.js` (it uses Playwright's Chromium) and commit the PNGs.
 
 ## Stack
 

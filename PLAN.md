@@ -1,11 +1,13 @@
 # Invoicer — Implementation Plan
 
 **Status:** Approved 2026-12-02. Implementation starts at Phase 0.
-**Last updated:** 2026-12-03 (revision 21)
+**Last updated:** 2026-12-03 (revision 22)
 **Repository:** `git@github.com:asadhshujau/invoicer.git`
 **Site:** `https://invoicer.shujau.dev` (GitHub Pages, DNS on Cloudflare)
 
 A beautiful, local-first invoice maker. No login, no server. The invoice sheet on screen is the editor and is also exactly what gets exported to PDF.
+
+Revision 22 changes: Phase 10 built. How the update toast behaves: Update now saves first, and only the tab that asked reloads; other open tabs are told and offered Reload; the update waits if the invoice cannot be saved; no update checks run while the app is open (§4.9). The manifest, the icons and how they are made, what is precached, and the release workflow, which replaces the hand-run test build (§3, §5.6, §5.7). The acceptance checklist is ticked where it has been shown; what is left needs the release and a phone (§8, §10).
 
 Revision 21 changes: Phase 9. **Delete line is Ctrl/Cmd+Shift+Backspace**, as you decided on 2026-12-03, because Ctrl/Cmd+Backspace already deletes text in a field (§4.10). `@types/sortablejs` and `@axe-core/playwright` approved as dev dependencies (§3). How lines are reordered: the grip, the press-and-hold on touch, the row menu's Move up and Move down, and what is read out (§4.1, §4.3). The keyboard shortcuts list in the computer's menu (§4.2, §4.10). How two open tabs keep each other up to date (§4.11, §5.3). The accessibility scan and the 24 px field minimum (§4.11). A note for a blank invoice in Preview and Save PDF (§4.1, §4.7). The undo after New, import and the example reports images it could not store again (§4.8). The cross-browser print pass in WebKit, and Firefox where it starts (§3). The sheet being edited on a computer now has the page's margins in mm (§5.5).
 
@@ -123,7 +125,7 @@ Revision 5 changes: English only (all Dhivehi-related decisions removed). Androi
 | Validation | `valibot` | Validates backup files and stored records before they reach the store. |
 | Accessible primitives | Reka UI (headless) | Dialog, Popover, Switch, Tooltip, Toast, Menu. Styled by us. |
 | Drag and drop | `sortablejs` | Wrapped in `useSortableRows`. Its types, `@types/sortablejs`, approved 2026-12-03 (dev only). |
-| Offline | `vite-plugin-pwa` | Precaches the whole app; update prompt instead of silent reload. |
+| Offline | `vite-plugin-pwa` | Precaches the whole app; update prompt instead of silent reload. Dev only: it brings Workbox, whose small runtime is part of the build. The app's icons are drawn from the favicon by a script with Playwright's Chromium, so no icon generator is needed. |
 | PDF file (phones) | `jspdf` plus `html2canvas-pro` | `html2canvas-pro` was chosen in the Phase 5 trial (2026-12-02): it saved, opened and shared correctly in Chrome on Android and from the installed app. `modern-screenshot` also worked but was not needed. Both libraries are loaded only when exporting. |
 | Sharing | Web Share API (built into the browser) | No dependency. |
 | Icons | Lucide (`@lucide/vue`) | `lucide-vue-next` is deprecated in favour of `@lucide/vue`, the same project's Vue package. |
@@ -355,6 +357,9 @@ Choosing **New** opens a confirm dialog:
 - After the first visit the app opens and works **with no internet connection**. A service worker stores the app's files in the browser; no server is involved beyond GitHub Pages serving the static files.
 - It can be **installed** to the home screen (or the dock / taskbar on a computer) and opens in its own window.
 - When a new version is published, a toast offers **Update now**; the app never reloads itself mid-edit.
+  - **Update now** saves the invoice first, then the new version takes over and this tab reloads. If the invoice cannot be saved, the update waits and the toast says so, with **Try again**. Where the browser is not saving at all (§4.11), the toast warns that updating clears the invoice.
+  - Only the tab where Update now was tapped reloads. Any other open tab is now running a version whose files are gone (the PDF code loads on demand), so it says "Invoicer was updated in another tab" and offers **Reload**, which saves first. That toast cannot be swiped away; the first one can, and the new version then starts the next time the app is opened.
+  - The browser looks for a new version when the app is opened. The app does not check while it is open, so it makes no requests after loading (§8).
 - Installed apps are also less likely to have their stored data cleared by the browser.
 
 ### 4.10 Other extras
@@ -548,7 +553,10 @@ Print view (computers, and "Print" on a phone where supported):
 
 - `vite-plugin-pwa` precaches every built file (HTML, JS, CSS, fonts, icons). Nothing is fetched at runtime, so there is no runtime caching to configure.
 - Registration uses the **prompt** flow: a new version waits until the user accepts the update toast.
-- Web app manifest with name, icons, theme colours, `display: standalone`, and relative `start_url` and `scope`.
+- Web app manifest with name, icons, theme colours, `display: standalone`, and relative `id`, `start_url` and `scope`. Background and theme colour are the light canvas (`#f3f4f6`); once loaded, the page's own `theme-color` follows the theme.
+- Icons: 192 and 512 px PNGs of the favicon (`any`), and the same page on a full-bleed accent square (`maskable`, artwork inside the central 80 %) for Android's icon shapes. `scripts/make-icons.js` draws them; the PNGs are committed.
+- The precache is every built file, about 1.5 MB in 30 files, including the PDF code and every font subset. The service worker is registered by `useAppUpdate`, not by the plugin's injected script.
+- End-to-end tests check, against the production build: opening, editing and restoring with the network off; making a PDF file with the network off; Update now keeping what was typed; and a second tab being told, not reloaded. The update tests serve the build on an address of their own and change its `sw.js`, as a deploy does.
 - `.github/workflows/deploy.yml`: on push to `main` → install → typecheck → lint → unit tests → build → deploy to GitHub Pages. A failing check blocks the deploy.
 - The site is public; on a free GitHub plan the repository must be public too.
 
@@ -560,7 +568,7 @@ Print view (computers, and "Print" on a phone where supported):
 
 No `CNAME` file is needed in the repository when deploying through GitHub Actions.
 
-**Before Phase 10:** the current build can be published for testing at `https://asadhshujau.github.io/invoicer/` by `.github/workflows/deploy-test.yml`. It runs only when started by hand from the Actions tab, checks typecheck, lint and tests first, and is for checks on a phone that cannot be made from a computer (Phase 5 onwards). Invoices typed in there are test data, kept by that address only. Phase 10 replaces it with the release deploy above; once the custom domain is set, the `github.io` address redirects to it. (Until Phase 5's trial was done, this workflow published only the trial page, which has since been removed.)
+**Before Phase 10:** the current build was published for testing at `https://asadhshujau.github.io/invoicer/` by a hand-run workflow, `deploy-test.yml`, for checks on a phone that cannot be made from a computer (Phases 5 to 9). Phase 10 replaced it with the release deploy above; once the custom domain is set, the `github.io` address redirects to it. Invoices typed in there were test data, kept by that address only.
 
 ### 5.7 Folder structure
 
@@ -595,6 +603,8 @@ src/
                   NumberInput  controlClasses.ts
   styles/         main.css  print.css
   stubs/          unused.ts    (stands in for jsPDF's unused extras)
+public/           favicon.svg  icons/  (the manifest's PNGs, made by scripts/make-icons.js)
+scripts/          make-icons.js  icons/maskable.svg
 e2e/
 test/             setup for the component and store tests
 .github/workflows/deploy.yml
@@ -630,7 +640,7 @@ Each phase ends with typecheck, lint and tests passing, a check in a real browse
 | 7 | New invoice | Confirm dialog, keep-details and keep-client logic, auto-numbering, undo | Every checkbox combination behaves as in §4.8; undo restores everything including images |
 | 8 | Extras | Settings panel polish, GST checklist, discount (percentage or fixed, D3), service charge, charges without GST, MVR equivalent, accent colour, Modern and Minimal templates, dark mode, signature, backup export/import, payment-terms presets, example data | Each works end to end; backup round-trips an invoice with images (*done 2026-12-03*, in Chrome at phone and desktop size, and **checked by hand on an Android phone**: drawing a signature with a finger, the custom colour picker, and importing a backup from Downloads) |
 | 9 | Reorder + polish | Drag-and-drop rows, keyboard shortcuts, accessibility pass, motion, empty and error states, multi-tab handling, cross-browser print pass, full pass on an Android phone | Rows reorder by touch, mouse and keyboard; accessibility scan shows no serious issues (*done 2026-12-03*: checked in Chrome at phone, tablet and desktop size, in WebKit for print and reordering, and by the axe scan, which finds nothing serious; and **checked by hand on an Android phone**, from the test build: dragging a line by its grip, Move up / Move down, two tabs open on the invoice, the blank-invoice note, Save PDF and Share, and TalkBack reading out a moved line) |
-| 10 | Offline + deploy | Service worker, manifest, icons, update toast, GitHub Actions workflow, production check on `invoicer.shujau.dev` | App loads and works with the network off; install works, and from the installed app on an Android phone a PDF saves, opens and shares as in Phase 5; the workflow deploys; acceptance checklist in §8 fully ticked |
+| 10 | Offline + deploy | Service worker, manifest, icons, update toast, GitHub Actions workflow, production check on `invoicer.shujau.dev` | App loads and works with the network off; install works, and from the installed app on an Android phone a PDF saves, opens and shares as in Phase 5; the workflow deploys; acceptance checklist in §8 fully ticked (*built 2026-12-03*: offline loading, editing and PDF export, and the update toast, checked by test in Chrome at phone and desktop size; Chrome reports the app installable. Waiting for the release: the push to `main`, the custom domain, and the checks on the live site and an Android phone in §10) |
 
 **Two things to prove first in Phase 5, before building the rest of it:**
 
@@ -642,27 +652,27 @@ Each phase ends with typecheck, lint and tests passing, a check in a real browse
 
 ## 8. Acceptance checklist (v1)
 
-- [ ] Opening the app shows the last edited invoice exactly as it was left, including the logo, signature and payments.
-- [ ] First visit shows a blank, inviting invoice in MVR with GST at 8%, today's date and `INV-0001`.
-- [ ] Every field on the sheet is editable in place and saved automatically.
-- [ ] Line items can be added, duplicated, deleted, and reordered by drag, touch and keyboard; totals are always correct.
-- [ ] Currency switches between MVR and USD.
-- [ ] GST: 8% (default), No GST, 17% and custom all work; zero-rated and exempt lines are excluded from GST and shown separately; discount, service charge, the GST-on-service-charge switch and no-GST charges compute as in §4.5.
-- [ ] Any invoice can be exported, whatever GST details are filled in or left empty.
-- [ ] Both parties have a TIN field, and the GST checklist reflects what is not filled in.
-- [ ] The seller can Add, Replace and Remove a logo with explicit buttons; the client has no logo.
-- [ ] Partial payments reduce the balance due; settling the invoice shows the PAID stamp on screen and in the PDF.
-- [ ] On a phone, Save PDF puts a PDF file in Downloads in one step, with no print screen; it matches the Preview, is sharp when zoomed and printed, and can be attached or shared in WhatsApp, Viber and Telegram.
-- [ ] On a computer, Export PDF opens the print view; saving as PDF gives the same pages with real text.
-- [ ] Both have no interface elements, a sensible filename, and clean page breaks.
-- [ ] New clears the invoice, honours the keep-details checkbox, advances the number, and can be undone.
-- [ ] Templates, accent colour, dark mode, signature and backup all work.
-- [ ] Works with no internet connection after the first visit, and can be installed.
+- [x] Opening the app shows the last edited invoice exactly as it was left, including the logo, signature and payments.
+- [x] First visit shows a blank, inviting invoice in MVR with GST at 8%, today's date and `INV-0001`.
+- [x] Every field on the sheet is editable in place and saved automatically.
+- [x] Line items can be added, duplicated, deleted, and reordered by drag, touch and keyboard; totals are always correct.
+- [x] Currency switches between MVR and USD.
+- [x] GST: 8% (default), No GST, 17% and custom all work; zero-rated and exempt lines are excluded from GST and shown separately; discount, service charge, the GST-on-service-charge switch and no-GST charges compute as in §4.5.
+- [x] Any invoice can be exported, whatever GST details are filled in or left empty.
+- [x] Both parties have a TIN field, and the GST checklist reflects what is not filled in.
+- [x] The seller can Add, Replace and Remove a logo with explicit buttons; the client has no logo.
+- [x] Partial payments reduce the balance due; settling the invoice shows the PAID stamp on screen and in the PDF.
+- [ ] On a phone, Save PDF puts a PDF file in Downloads in one step, with no print screen; it matches the Preview, is sharp when zoomed and printed, and can be attached or shared in WhatsApp, Viber and Telegram. *(Saved, opened and shared from Chrome in Phase 5; to confirm on the phone: the same from the installed app, and that it is sharp when zoomed and printed.)*
+- [x] On a computer, Export PDF opens the print view; saving as PDF gives the same pages with real text.
+- [x] Both have no interface elements, a sensible filename, and clean page breaks.
+- [x] New clears the invoice, honours the keep-details checkbox, advances the number, and can be undone.
+- [x] Templates, accent colour, dark mode, signature and backup all work.
+- [ ] Works with no internet connection after the first visit, and can be installed. *(Offline shown by test; installing waits for the live site and a phone.)*
 - [ ] Live at `https://invoicer.shujau.dev`, deployed by the workflow.
-- [ ] On an Android phone in Chrome: a full invoice can be created, a logo added, a payment recorded and a PDF saved, one-handed, with no sideways scrolling or zooming.
-- [ ] Works in current desktop Chrome, Edge, Safari and Firefox.
-- [ ] Fully usable by keyboard; passes an automated accessibility scan with no serious issues.
-- [ ] No network requests after the app's files have loaded.
+- [ ] On an Android phone in Chrome: a full invoice can be created, a logo added, a payment recorded and a PDF saved, one-handed, with no sideways scrolling or zooming. *(To confirm in one pass on the live site.)*
+- [ ] Works in current desktop Chrome, Edge, Safari and Firefox. *(Chrome by test, Safari's engine for print and reordering; Safari, Firefox and Edge by hand, §10.)*
+- [x] Fully usable by keyboard; passes an automated accessibility scan with no serious issues.
+- [x] No network requests after the app's files have loaded.
 
 ---
 
@@ -687,7 +697,11 @@ What is needed from you, and when:
 
 - *Done:* the Save PDF trial (§7), the Phase 5, Phase 8 and Phase 9 phone checks, the Cloudflare DNS record and the domain verification (§5.6).
 - **Phase 5, still open:** a check in desktop Safari and Firefox. Phase 9 checked the print layout in WebKit, Safari's engine, by test; the print dialogs themselves, and Firefox and Edge, still need a look by hand.
-- **At the Phase 10 release:** the repository's custom domain and Enforce HTTPS (§5.6), and the installed-app check on the phone.
+- **At the Phase 10 release**, in this order:
+  1. The push to `main`, which deploys (I push only when you say so).
+  2. GitHub → repository → Settings → Pages: custom domain `invoicer.shujau.dev`, then **Enforce HTTPS** once the certificate is ready (§5.6).
+  3. On an Android phone, at `https://invoicer.shujau.dev` in Chrome: install it to the home screen; from the installed app, make a full invoice one-handed with a logo and a payment, then Save PDF, open it, and share it in WhatsApp, Viber and Telegram; check it is sharp when zoomed and printed; turn on flight mode, close and reopen the app, and check it opens and saves a PDF.
+  4. After any later push: the open app shows **Update now**, and updating keeps the invoice.
 
 ---
 

@@ -10,11 +10,13 @@ import SettingsPanel from '@/components/app/SettingsPanel.vue'
 import ShortcutsDialog from '@/components/app/ShortcutsDialog.vue'
 import StorageNotice from '@/components/app/StorageNotice.vue'
 import UndoToast from '@/components/app/UndoToast.vue'
+import UpdateToast from '@/components/app/UpdateToast.vue'
 import InvoicePaper from '@/components/paper/InvoicePaper.vue'
 import PagedInvoice from '@/components/paper/PagedInvoice.vue'
 import PageMeasure from '@/components/paper/PageMeasure.vue'
 import PagePreview from '@/components/paper/PagePreview.vue'
 import BottomSheet from '@/components/ui/BottomSheet.vue'
+import { useAppUpdate } from '@/composables/useAppUpdate'
 import { useAutosave } from '@/composables/useAutosave'
 import { focusSheetField } from '@/composables/useJumpToField'
 import { useIsDesktop } from '@/composables/useMediaQuery'
@@ -39,6 +41,8 @@ useAutosave()
 // Another tab's save is loaded here before this tab is edited again (PLAN.md §4.11).
 useTabSync()
 useKeepFieldAboveKeyboard()
+// Offline and updates: a new version waits for Update now (PLAN.md §4.9).
+const appUpdate = useAppUpdate()
 // One page plan for Preview, the PDF file and print (PLAN.md §5.5).
 const pagination = providePagination()
 usePrintSetup()
@@ -121,7 +125,9 @@ watch(isDesktop, (desktop) => {
     >
       <SettingsPanel />
     </BottomSheet>
-    <UndoToast />
+    <UndoToast>
+      <UpdateToast :update="appUpdate" />
+    </UndoToast>
     <ExportSheet />
     <PrintDialogs />
     <BackupDialogs v-if="store.ready" />
