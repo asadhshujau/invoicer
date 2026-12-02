@@ -1,7 +1,7 @@
 /**
  * Phase 5 trial (PLAN.md §7): capture invoice pages as images and place them in a PDF,
  * with either candidate library, so the choice can be made on a real Android phone.
- * Dev only: this page is not part of the production build.
+ * Not part of the app's build; published on its own for the trial (PLAN.md §5.6).
  */
 
 export type CaptureLibrary = 'html2canvas-pro' | 'modern-screenshot'

@@ -16,7 +16,7 @@ const storageProperties = ['localStorage', 'sessionStorage', 'indexedDB'].map((p
 }))
 
 export default defineConfig(
-  globalIgnores(['dist/', 'coverage/', 'test-results/', 'playwright-report/']),
+  globalIgnores(['dist/', 'dist-trial/', 'coverage/', 'test-results/', 'playwright-report/']),
 
   js.configs.recommended,
   tseslint.configs.recommendedTypeChecked,

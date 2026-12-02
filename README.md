@@ -30,16 +30,16 @@ npm run dev
 
 ## Phase 5 trial: saving a PDF on an Android phone
 
-A dev-only page at `/trial/` builds a PDF from a sample invoice page, so the capture library, resolution and file size can be settled on a real phone (PLAN.md §7). It is not part of the production build.
+A page at `/trial/` builds a PDF from a sample invoice page, so the capture library, resolution and file size can be settled on a real phone (PLAN.md §7). It is not part of the app's build. It is published on its own, by running **Deploy PDF trial** by hand from the Actions tab, to:
 
-The phone must open it as `localhost`. Over the local network (`http://192.168…`) Chrome treats the page as insecure, so Share and install do not work. To get `localhost` on the phone, forward the port over USB:
+**https://asadhshujau.github.io/invoicer/trial/**
 
-1. On the phone: Settings → About phone → tap **Build number** seven times, then Settings → System → Developer options → turn on **USB debugging**. Connect the phone to the Mac with a cable and allow the prompt.
-2. On the Mac: `npm run dev`, then open `chrome://inspect/#devices` in desktop Chrome. Under **Port forwarding**, add `5173` → `localhost:5173`, tick **Enable port forwarding**, and keep that tab open.
-3. On the phone, in Chrome: open `http://localhost:5173/trial/`. The card at the top should say *Secure context: yes* and *File sharing: supported*.
-4. For each library (start at 200 dpi, JPEG 92, then try 3 pages and 300 dpi): **Build PDF** → **Save to phone** → open the file from Downloads and zoom in → **Share** → send it in WhatsApp, Viber and Telegram. Try **Use my own logo** with a photo from the gallery.
-5. In Chrome's menu choose **Add to home screen** / **Install app**, open the trial from the home screen (the card should say *installed app*), and repeat a Save and a Share.
-6. **Copy results** and send them back, with notes on anything that looked wrong.
+1. On the phone, in Chrome, open the link. The card at the top should say *Secure context: yes* and *File sharing: supported*.
+2. For each library (start at 200 dpi, JPEG 92, then try 3 pages and 300 dpi): **Build PDF** → **Save to phone** → open the file from Downloads and zoom in → **Share** → send it in WhatsApp, Viber and Telegram. Try **Use my own logo** with a photo from the gallery.
+3. In Chrome's menu choose **Add to home screen** / **Install app**, open the trial from the home screen (the card should say *installed app*), and repeat a Save and a Share.
+4. **Copy results** and send them back, with notes on anything that looked wrong.
+
+Locally the trial is at `http://localhost:5173/trial/` under `npm run dev`. Build it alone with `npx vite build --config vite.trial.config.ts` (output in `dist-trial/`).
 
 ## Stack
 

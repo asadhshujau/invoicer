@@ -1,11 +1,13 @@
 # Invoicer — Implementation Plan
 
 **Status:** Approved 2026-12-02. Implementation starts at Phase 0.
-**Last updated:** 2026-12-02 (revision 11)
+**Last updated:** 2026-12-02 (revision 12)
 **Repository:** `git@github.com:asadhshujau/invoicer.git`
 **Site:** `https://invoicer.shujau.dev` (GitHub Pages, DNS on Cloudflare)
 
 A beautiful, local-first invoice maker. No login, no server. The invoice sheet on screen is the editor and is also exactly what gets exported to PDF.
+
+Revision 12 changes: the Phase 5 PDF trial page is published on its own to GitHub Pages at `asadhshujau.github.io/invoicer/trial/` by a workflow run by hand, so it can be tried on a phone without a cable. The app itself is not deployed until Phase 10 (§5.6, §7).
 
 Revision 11 changes: Phase 4 records where the logo sits, how a file is checked, and when images are deleted from storage (§4.4, §5.3, §5.7).
 
@@ -513,6 +515,8 @@ Print view (computers, and "Print" on a phone where supported):
 
 No `CNAME` file is needed in the repository when deploying through GitHub Actions.
 
+**Before Phase 10:** only the Phase 5 PDF trial page is published, at `https://asadhshujau.github.io/invoicer/trial/`, by `.github/workflows/deploy-trial.yml`. It runs only when started by hand from the Actions tab, checks typecheck, lint and tests first, and publishes nothing of the app, so no invoice is ever kept at that address. Phase 10 replaces it with the deploy above; once the custom domain is set, the `github.io` address redirects to it.
+
 ### 5.7 Folder structure
 
 ```
@@ -578,7 +582,7 @@ Each phase ends with typecheck, lint and tests passing, a check in a real browse
 
 **Two things to prove first in Phase 5, before building the rest of it:**
 
-1. **Saving a PDF on Android.** A short trial on a real Android phone, in Chrome and from the app installed to the home screen: capture a page with a logo, the stamp and the accent colour; build the PDF; save it; open it; send it through WhatsApp. The trial picks the capture library (`html2canvas-pro` or `modern-screenshot`), settles the resolution and measures the file size. This is the riskiest part of the project and the one part that cannot be checked from a computer, so it needs you or the client with a phone. If neither library is reliable, I stop and bring the options back to you.
+1. **Saving a PDF on Android.** A short trial on a real Android phone, in Chrome and from the app installed to the home screen: capture a page with a logo, the stamp and the accent colour; build the PDF; save it; open it; send it through WhatsApp. The trial picks the capture library (`html2canvas-pro` or `modern-screenshot`), settles the resolution and measures the file size. This is the riskiest part of the project and the one part that cannot be checked from a computer, so it needs you or the client with a phone. The trial page is published for this (§5.6), so the phone only needs a link. If neither library is reliable, I stop and bring the options back to you.
 2. **Pagination accuracy.** Measured page breaks must match what is captured and printed, including after fonts load and with long descriptions.
 
 ---
