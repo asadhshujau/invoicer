@@ -623,7 +623,7 @@ Each phase ends with typecheck, lint and tests passing, a check in a real browse
 | 5 | PDF export | Paged view and pagination, phone Preview, PDF file with Save to phone and Share, print view for computers, filename, page size, one-time hint | Tests confirm one page for a short invoice and clean breaks for a 40-line one, with no edit controls, in both the PDF file and the print view. **Checked by hand in Chrome on an Android phone**: the PDF saves to Downloads, opens correctly, and can be attached or shared in WhatsApp, Viber and Telegram (*done 2026-12-02*, from the test build). Then desktop Chrome, Safari, Firefox. The same check from the installed app is made in Phase 10, once there is a manifest to install from |
 | 6 | Payments + Paid | Payments block, amount paid, balance due, Mark as paid / unpaid, PAID stamp | Partial and full payment flows behave as in §4.6; stamp appears in the PDF only when settled |
 | 7 | New invoice | Confirm dialog, keep-details and keep-client logic, auto-numbering, undo | Every checkbox combination behaves as in §4.8; undo restores everything including images |
-| 8 | Extras | Settings panel polish, GST checklist, discount (percentage or fixed, D3), service charge, charges without GST, MVR equivalent, accent colour, Modern and Minimal templates, dark mode, signature, backup export/import, payment-terms presets, example data | Each works end to end; backup round-trips an invoice with images (*done 2026-12-03*, in Chrome at phone and desktop size; the hand check on an Android phone is open, §10) |
+| 8 | Extras | Settings panel polish, GST checklist, discount (percentage or fixed, D3), service charge, charges without GST, MVR equivalent, accent colour, Modern and Minimal templates, dark mode, signature, backup export/import, payment-terms presets, example data | Each works end to end; backup round-trips an invoice with images (*done 2026-12-03*, in Chrome at phone and desktop size, and **checked by hand on an Android phone**: drawing a signature with a finger, the custom colour picker, and importing a backup from Downloads) |
 | 9 | Reorder + polish | Drag-and-drop rows, keyboard shortcuts, accessibility pass, motion, empty and error states, multi-tab handling, cross-browser print pass, full pass on an Android phone | Rows reorder by touch, mouse and keyboard; accessibility scan shows no serious issues |
 | 10 | Offline + deploy | Service worker, manifest, icons, update toast, GitHub Actions workflow, production check on `invoicer.shujau.dev` | App loads and works with the network off; install works, and from the installed app on an Android phone a PDF saves, opens and shares as in Phase 5; the workflow deploys; acceptance checklist in §8 fully ticked |
 
@@ -680,9 +680,8 @@ None. Everything raised so far has been answered.
 
 What is needed from you, and when:
 
-- *Done:* the Save PDF trial (§7), the Phase 5 phone check, the Cloudflare DNS record and the domain verification (§5.6).
+- *Done:* the Save PDF trial (§7), the Phase 5 and Phase 8 phone checks, the Cloudflare DNS record and the domain verification (§5.6).
 - **Phase 5, still open:** a check in desktop Safari and Firefox.
-- **Phase 8, on an Android phone** (from the test build): drawing a signature with a finger, picking a custom colour with Android's colour picker, and importing a backup file from Downloads.
 - **At the Phase 10 release:** the repository's custom domain and Enforce HTTPS (§5.6), and the installed-app check on the phone.
 
 ---
