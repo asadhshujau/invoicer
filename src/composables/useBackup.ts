@@ -1,0 +1,139 @@
+import { backupFileName } from '@/domain/fileName'
+import { MAX_BACKUP_BYTES, parseBackup, withNewIds, type BackupProblem } from '@/domain/backup'
+import { todayIso } from '@/domain/dates'
+import { dropMissingImages } from '@/domain/images'
+import type { HeldImage } from '@/stores/assets'
+import { useInvoiceStore } from '@/stores/invoice'
+import { NEW_INVOICE_UNDO_MS, useUiStore, type BackupDialog } from '@/stores/ui'
+import { prepareImage } from './useImageFile'
+import { downloadFile } from './useShare'
+
+const PROBLEMS: Record<BackupProblem | 'unreadable', string> = {
+  tooLarge:
+    'That file is too large to be an Invoicer backup. Choose the .json file Download backup saved.',
+  notBackup: 'That file isn’t an Invoicer backup. Choose the .json file Download backup saved.',
+  newer:
+    'That backup was made by a newer version of Invoicer. Reload the page to get the new version, then try again.',
+  damaged: 'That backup is damaged, so it can’t be imported. Try another copy of it.',
+  unreadable: 'That file couldn’t be read. Try again, or choose another copy.',
+}
+
+function problem(title: string, message: string): BackupDialog {
+  return { kind: 'problem', title, message }
+}
+
+/** Opens the file picker and resolves with the chosen file, or null if none was chosen. */
+function pickFile(accept: string): Promise<File | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = accept
+    input.hidden = true
+    const done = (file: File | null) => {
+      input.remove()
+      resolve(file)
+    }
+    input.addEventListener('change', () => done(input.files?.[0] ?? null), { once: true })
+    input.addEventListener('cancel', () => done(null), { once: true })
+    // In the page, so every browser opens the picker for it.
+    document.body.append(input)
+    input.click()
+  })
+}
+
+/**
+ * Backup and example data (PLAN.md §4.10): Download backup saves the invoice and its
+ * images as one .json file. Import backup checks a file as strictly as stored data, then
+ * asks before it replaces the invoice; Load example does not ask. Both can be undone
+ * like New, and the replaced invoice is deleted once the undo is no longer on offer.
+ */
+export function useBackup() {
+  const store = useInvoiceStore()
+  const ui = useUiStore()
+
+  async function downloadBackup(): Promise<void> {
+    try {
+      const file = await store.backupFile()
+      const blob = new Blob([JSON.stringify(file)], { type: 'application/json' })
+      downloadFile(blob, backupFileName(store.invoice, todayIso()))
+    } catch (error) {
+      console.error('Making the backup failed', error)
+      ui.backupDialog = problem(
+        'Backup not saved',
+        'The backup couldn’t be made. Try again; your invoice is still saved in this browser.',
+      )
+    }
+  }
+
+  /** Reads a chosen file and, if it is a backup that can be used, asks to import it. */
+  async function readBackupFile(file: File): Promise<void> {
+    const title = 'Can’t import that file'
+    if (file.size > MAX_BACKUP_BYTES) {
+      ui.backupDialog = problem(title, PROBLEMS.tooLarge)
+      return
+    }
+    let text: string
+    try {
+      text = await file.text()
+    } catch {
+      ui.backupDialog = problem(title, PROBLEMS.unreadable)
+      return
+    }
+    const parsed = parseBackup(text)
+    if (!parsed.ok) {
+      ui.backupDialog = problem(title, PROBLEMS[parsed.problem])
+      return
+    }
+
+    // Each image is checked and sized again, exactly as a picked logo is.
+    const images: HeldImage[] = []
+    const unusable = new Set<string>()
+    for (const image of parsed.images) {
+      const prepared = await prepareImage(new Blob([image.bytes as BlobPart], { type: image.mime }))
+      if (prepared.ok) images.push({ id: image.id, ...prepared.image })
+      else unusable.add(image.id)
+    }
+    dropMissingImages(parsed.invoice, unusable)
+    const renamed = withNewIds(parsed.invoice, images)
+    ui.backupDialog = {
+      kind: 'confirm',
+      invoice: renamed.invoice,
+      images: renamed.images,
+      skippedImages: parsed.skippedImages + unusable.size,
+    }
+  }
+
+  async function chooseBackup(): Promise<void> {
+    const file = await pickFile('.json,application/json')
+    if (file) await readBackupFile(file)
+  }
+
+  function offerUndo(message: string, replaced: ReturnType<typeof store.loadExample>): void {
+    ui.offerUndo(message, () => void store.undoNewInvoice(replaced), {
+      durationMs: NEW_INVOICE_UNDO_MS,
+      onExpire: () => void store.discardPreviousInvoice(replaced),
+    })
+  }
+
+  async function confirmImport(): Promise<void> {
+    const pending = ui.backupDialog
+    if (pending?.kind !== 'confirm') return
+    ui.backupDialog = null
+    const { replaced, result } = await store.importInvoice(pending.invoice, pending.images)
+    offerUndo('Backup imported', replaced)
+    if (result !== 'ok') {
+      ui.backupDialog = problem(
+        'Images not saved',
+        result === 'storageFull'
+          ? 'The invoice was imported, but its images couldn’t be saved because this device is low on storage. Free up some space and import it again.'
+          : 'The invoice was imported, but its images couldn’t be saved. Import it again to try once more.',
+      )
+    }
+  }
+
+  function loadExample(): void {
+    offerUndo('Example loaded', store.loadExample())
+  }
+
+  return { downloadBackup, chooseBackup, readBackupFile, confirmImport, loadExample }
+}

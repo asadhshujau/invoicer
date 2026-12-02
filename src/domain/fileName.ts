@@ -39,3 +39,9 @@ export function exportTitle(invoice: Pick<Invoice, 'title' | 'number' | 'to'>): 
 export function exportFileName(invoice: Pick<Invoice, 'title' | 'number' | 'to'>): string {
   return `${exportTitle(invoice)}.pdf`
 }
+
+/** "Invoicer backup INV-0007 2026-12-03.json": the invoice's number and the day it was saved. */
+export function backupFileName(invoice: Pick<Invoice, 'number'>, today: string): string {
+  const number = clean(invoice.number)
+  return `${['Invoicer backup', number, today].filter(Boolean).join(' ')}.json`
+}

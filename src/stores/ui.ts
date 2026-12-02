@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
+import type { HeldImage } from './assets'
 import { ref, shallowRef } from 'vue'
 import type { ChecklistField } from '@/domain/checklist'
+import type { Invoice } from '@/domain/invoice'
 import { getMeta, setMeta } from '@/storage/meta'
 import { readThemePreference, writeThemePreference, type ThemePreference } from '@/storage/prefs'
 
@@ -22,6 +24,14 @@ export interface UndoToast {
   /** Called once if the offer ends without being taken. */
   onExpire?: () => void
 }
+
+/**
+ * The backup dialog: a checked backup waiting for the person to confirm the import, or
+ * why a file could not be used (or a backup made).
+ */
+export type BackupDialog =
+  | { kind: 'confirm'; invoice: Invoice; images: HeldImage[]; skippedImages: number }
+  | { kind: 'problem'; title: string; message: string }
 
 export interface UndoOptions {
   durationMs?: number
@@ -57,6 +67,7 @@ export const useUiStore = defineStore('ui', () => {
   const printHintSeen = ref(false)
   /** Light, dark, or following the system (PLAN.md §4.10). Read before the app shows. */
   const theme = ref<ThemePreference>(readThemePreference())
+  const backupDialog = shallowRef<BackupDialog | null>(null)
   const toast = shallowRef<UndoToast | null>(null)
   let nextToastId = 1
 
@@ -138,6 +149,7 @@ export const useUiStore = defineStore('ui', () => {
     newInvoiceDialogOpen,
     theme,
     setTheme,
+    backupDialog,
     toast,
     offerUndo,
     undo,

@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef, toRaw } from 'vue'
+import { buildBackup, type BackupFile } from '@/domain/backup'
 import { dueDateForTerms, isIsoDate, todayIso } from '@/domain/dates'
 import {
   createBlankInvoice,
@@ -7,6 +8,7 @@ import {
   createNextInvoice,
   type NextInvoiceOptions,
 } from '@/domain/defaults'
+import { createExampleInvoice } from '@/domain/example'
 import { DEFAULT_SERVICE_CHARGE, gstForPreset, titleAfterGstChange } from '@/domain/gst'
 import {
   dropMissingImages,
@@ -723,11 +725,68 @@ export const useInvoiceStore = defineStore('invoice', () => {
    * undoNewInvoice; its stored record stays until discardPreviousInvoice.
    */
   function startNewInvoice(choice: NewInvoiceChoice): ReplacedInvoice {
-    const previous = structuredClone(toRaw(invoice.value))
+    return swapIn(createNextInvoice(snapshot(), choice))
+  }
+
+  function snapshot(): Invoice {
+    return structuredClone(toRaw(invoice.value))
+  }
+
+  /**
+   * Puts another invoice in place of this one, keeping this one and its images in memory
+   * for undoNewInvoice. Its stored record stays until discardPreviousInvoice.
+   */
+  function swapIn(next: Invoice): ReplacedInvoice {
+    const previous = snapshot()
     const images = referencedAssetIds(previous).flatMap((id) => assets.hold(id) ?? [])
-    const next = createNextInvoice(previous, choice)
     replaceInvoice(next)
     return { invoice: previous, images, startedId: next.id }
+  }
+
+  /**
+   * Load example (PLAN.md §4.10): a finished sample in place of this invoice, keeping its
+   * number. Undone and cleaned up like New.
+   */
+  function loadExample(): ReplacedInvoice {
+    return swapIn(createExampleInvoice({ number: invoice.value.number }))
+  }
+
+  /** The backup file of this invoice and its images (PLAN.md §5.3). */
+  async function backupFile(): Promise<BackupFile> {
+    const current = snapshot()
+    const held = referencedAssetIds(current).flatMap((id) => assets.hold(id) ?? [])
+    const images = await Promise.all(
+      held.map(async (image) => ({
+        id: image.id,
+        mime: image.mime,
+        bytes: new Uint8Array(await image.blob.arrayBuffer()),
+      })),
+    )
+    return buildBackup(current, images)
+  }
+
+  /**
+   * Import backup (PLAN.md §4.10): an invoice read from a backup file, already checked and
+   * under new ids, with its images, in place of this one. Undone and cleaned up like New.
+   * Resolves with what undoNewInvoice needs, and 'ok' or why an image could not be stored;
+   * the invoice is imported either way.
+   */
+  async function importInvoice(
+    next: Invoice,
+    images: readonly HeldImage[],
+  ): Promise<{ replaced: ReplacedInvoice; result: ImageSaveResult }> {
+    // As in undoNewInvoice: in memory before the sheet asks for them, stored after.
+    const restoring = assets.restore(images, { persist: canPersist.value })
+    const replaced = swapIn(next)
+    let result: ImageSaveResult = 'ok'
+    try {
+      await restoring
+    } catch (error) {
+      console.error('Storing the imported images failed', error)
+      result = isQuotaError(error) ? 'storageFull' : 'failed'
+    }
+    if (canPersist.value) await save()
+    return { replaced, result }
   }
 
   /**
@@ -824,6 +883,9 @@ export const useInvoiceStore = defineStore('invoice', () => {
     restoreSignature,
     setSignerName,
     startNewInvoice,
+    loadExample,
+    backupFile,
+    importInvoice,
     undoNewInvoice,
     discardPreviousInvoice,
   }

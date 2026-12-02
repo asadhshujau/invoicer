@@ -2,14 +2,17 @@
 import { computed, reactive, useId, watch } from 'vue'
 import Button from '@/components/ui/Button.vue'
 import Dialog from '@/components/ui/Dialog.vue'
+import { useBackup } from '@/composables/useBackup'
 import { useInvoiceStore, type NewInvoiceChoice } from '@/stores/invoice'
 import { NEW_INVOICE_UNDO_MS, useUiStore } from '@/stores/ui'
 
 // New (PLAN.md §4.8): confirms clearing the invoice, with Keep my business details ticked
 // and Keep client details unticked, then offers an undo that puts the previous invoice
 // back in full. The previous record is deleted from storage once that offer has ended.
+// A link saves a backup of the invoice first, for keeping a copy.
 const store = useInvoiceStore()
 const ui = useUiStore()
+const { downloadBackup } = useBackup()
 
 const DEFAULT_CHOICE: NewInvoiceChoice = { keepDetails: true, keepClient: false }
 const choice = reactive<NewInvoiceChoice>({ ...DEFAULT_CHOICE })
@@ -75,6 +78,13 @@ function start(): void {
         <span :id="option.hintId" class="text-fg-muted">{{ option.hint }}</span>
       </span>
     </label>
+    <button
+      type="button"
+      class="self-start rounded-control text-sm font-medium text-primary underline underline-offset-2 outline-none hover:text-primary-hover focus-visible:ring-2 focus-visible:ring-focus"
+      @click="downloadBackup"
+    >
+      Download a backup first
+    </button>
     <template #actions>
       <Button @click="ui.newInvoiceDialogOpen = false">Cancel</Button>
       <Button variant="primary" @click="start">Start new invoice</Button>

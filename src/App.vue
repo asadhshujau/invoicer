@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useId, watch } from 'vue'
 import AppBar from '@/components/app/AppBar.vue'
+import BackupDialogs from '@/components/app/BackupDialogs.vue'
 import BottomActionBar from '@/components/app/BottomActionBar.vue'
 import ExportSheet from '@/components/app/ExportSheet.vue'
 import NewInvoiceDialog from '@/components/app/NewInvoiceDialog.vue'
@@ -117,6 +118,7 @@ watch(isDesktop, (desktop) => {
     <UndoToast />
     <ExportSheet />
     <PrintDialogs />
+    <BackupDialogs v-if="store.ready" />
     <NewInvoiceDialog v-if="store.ready" />
     <PageMeasure v-if="store.ready" />
   </div>

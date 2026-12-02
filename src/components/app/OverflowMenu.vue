@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { Ellipsis, FileDown, FilePlus, Printer } from '@lucide/vue'
+import {
+  DatabaseBackup,
+  Ellipsis,
+  FileDown,
+  FileInput,
+  FilePlus,
+  Printer,
+  Sparkles,
+} from '@lucide/vue'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -11,6 +19,7 @@ import {
 } from 'reka-ui'
 import IconButton from '@/components/ui/IconButton.vue'
 import { menuItemClass as itemClass } from '@/components/ui/controlClasses'
+import { useBackup } from '@/composables/useBackup'
 import { useExport } from '@/composables/useExport'
 import { useIsDesktop } from '@/composables/useMediaQuery'
 import { canPrint } from '@/composables/usePrint'
@@ -21,12 +30,14 @@ import ThemeRadioItems from './ThemeRadioItems.vue'
 // The top bar's menu (⋯) for less-used actions. On a phone it holds New (PLAN.md §4.1);
 // a computer has New in the toolbar. Each device has the other way to a PDF here
 // (PLAN.md §4.7): Download PDF file on a computer, Print on a phone where the browser can.
-// On a phone it also has the theme, which a computer has in its toolbar.
+// Then backup and the example invoice (PLAN.md §4.10). On a phone it also has the theme,
+// which a computer has in its toolbar.
 const store = useInvoiceStore()
 const ui = useUiStore()
 const isDesktop = useIsDesktop()
 const { savePdfFile, openPrintView } = useExport()
 const printable = canPrint()
+const { downloadBackup, chooseBackup, loadExample } = useBackup()
 </script>
 
 <template>
@@ -63,6 +74,16 @@ const printable = canPrint()
           @select="openPrintView"
         >
           <Printer aria-hidden="true" /> Print
+        </DropdownMenuItem>
+        <DropdownMenuSeparator class="my-1 h-px bg-border" />
+        <DropdownMenuItem :class="itemClass" :disabled="!store.ready" @select="downloadBackup">
+          <DatabaseBackup aria-hidden="true" /> Download backup
+        </DropdownMenuItem>
+        <DropdownMenuItem :class="itemClass" :disabled="!store.ready" @select="chooseBackup">
+          <FileInput aria-hidden="true" /> Import backup
+        </DropdownMenuItem>
+        <DropdownMenuItem :class="itemClass" :disabled="!store.ready" @select="loadExample">
+          <Sparkles aria-hidden="true" /> Load example
         </DropdownMenuItem>
         <template v-if="!isDesktop">
           <DropdownMenuSeparator class="my-1 h-px bg-border" />
