@@ -8,7 +8,10 @@ import LogoSlot from './LogoSlot.vue'
 
 // The seller ("From"), with their logo on top, or the client ("Bill to"). In the
 // paged view a party with nothing filled in is left out, and so is an empty TIN.
-const props = defineProps<{ side: PartySide }>()
+// A template that places the seller's logo elsewhere (Minimal) passes `with-logo="false"`.
+const props = withDefaults(defineProps<{ side: PartySide; withLogo?: boolean }>(), {
+  withLogo: true,
+})
 
 const store = useInvoiceStore()
 const party = computed(() => store.invoice[props.side])
@@ -30,7 +33,7 @@ const tinId = useId()
 
 <template>
   <section v-if="!paged || hasContent" :aria-labelledby="headingId" class="flex flex-col">
-    <LogoSlot v-if="side === 'from'" class="mb-3" />
+    <LogoSlot v-if="side === 'from' && withLogo" class="mb-3" />
     <h2
       :id="headingId"
       class="mb-1 text-sheet-xs font-medium tracking-[0.12em] text-ink-muted uppercase"
