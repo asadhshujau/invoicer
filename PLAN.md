@@ -1,11 +1,13 @@
 # Invoicer — Implementation Plan
 
 **Status:** Approved 2026-12-02. Implementation starts at Phase 0.
-**Last updated:** 2026-12-03 (revision 20)
+**Last updated:** 2026-12-03 (revision 21)
 **Repository:** `git@github.com:asadhshujau/invoicer.git`
 **Site:** `https://invoicer.shujau.dev` (GitHub Pages, DNS on Cloudflare)
 
 A beautiful, local-first invoice maker. No login, no server. The invoice sheet on screen is the editor and is also exactly what gets exported to PDF.
+
+Revision 21 changes: Phase 9. **Delete line is Ctrl/Cmd+Shift+Backspace**, as you decided on 2026-12-03, because Ctrl/Cmd+Backspace already deletes text in a field (§4.10). `@types/sortablejs` and `@axe-core/playwright` approved as dev dependencies (§3). How lines are reordered: the grip, the press-and-hold on touch, the row menu's Move up and Move down, and what is read out (§4.1, §4.3). The keyboard shortcuts list in the computer's menu (§4.2, §4.10). The sheet being edited on a computer now has the page's margins in mm (§5.5).
 
 Revision 20 changes: Phase 8 records how the extras behave: the settings sections and the GST checklist's jump to a field (§4.5); where the theme choice sits and how dark mode avoids a flash (§4.1, §4.2, §4.10); what each template looks like and how the accent colour is checked (§4.10); the signature's place on the sheet and how it is drawn (§4.10, §5.5); how a backup is checked and imported, with confirmation and undo (§4.10, §5.3); and Load example (§4.10). Folder structure updated (§5.7).
 
@@ -120,7 +122,7 @@ Revision 5 changes: English only (all Dhivehi-related decisions removed). Androi
 | IndexedDB | `idb` | Tiny promise wrapper. |
 | Validation | `valibot` | Validates backup files and stored records before they reach the store. |
 | Accessible primitives | Reka UI (headless) | Dialog, Popover, Switch, Tooltip, Toast, Menu. Styled by us. |
-| Drag and drop | `sortablejs` | Wrapped in `useSortableRows`. |
+| Drag and drop | `sortablejs` | Wrapped in `useSortableRows`. Its types, `@types/sortablejs`, approved 2026-12-03 (dev only). |
 | Offline | `vite-plugin-pwa` | Precaches the whole app; update prompt instead of silent reload. |
 | PDF file (phones) | `jspdf` plus `html2canvas-pro` | `html2canvas-pro` was chosen in the Phase 5 trial (2026-12-02): it saved, opened and shared correctly in Chrome on Android and from the installed app. `modern-screenshot` also worked but was not needed. Both libraries are loaded only when exporting. |
 | Sharing | Web Share API (built into the browser) | No dependency. |
@@ -128,7 +130,7 @@ Revision 5 changes: English only (all Dhivehi-related decisions removed). Androi
 | Fonts | Self-hosted via Fontsource: Inter Variable, plus Source Serif 4 Variable for the Classic template | No CDN: works offline and makes no third-party requests. |
 | Unit tests | Vitest, `@vue/test-utils`, `fake-indexeddb`, `jsdom` | `jsdom` is the DOM for component tests. Domain tests run without one. |
 | End-to-end tests | Playwright | Phone-sized runs first, checks on the saved PDF file (page count, page size), print-media checks and an offline check. |
-| Quality | ESLint (flat config: `@eslint/js`, `typescript-eslint`, `eslint-plugin-vue`, `eslint-config-prettier`), Prettier + Tailwind plugin, `vue-tsc`, `@types/node` | The ESLint config also enforces the layering rules in §5.1. `@eslint/js`, `eslint-config-prettier`, `jsdom` and `@types/node` approved 2026-12-02 (dev only). |
+| Quality | ESLint (flat config: `@eslint/js`, `typescript-eslint`, `eslint-plugin-vue`, `eslint-config-prettier`), Prettier + Tailwind plugin, `vue-tsc`, `@types/node`, `@axe-core/playwright` | The ESLint config also enforces the layering rules in §5.1. `@eslint/js`, `eslint-config-prettier`, `jsdom` and `@types/node` approved 2026-12-02 (dev only). `@axe-core/playwright` runs the accessibility scan in the end-to-end tests; approved 2026-12-03 (dev only). |
 | Deploy | GitHub Actions → GitHub Pages | Runs typecheck, lint, tests and build before deploying. |
 
 No router (single screen) and no backend. Any dependency not in this table needs your approval first.
@@ -177,7 +179,7 @@ No router (single screen) and no backend. Any dependency not in this table needs
 - **The right keyboard for each field:** numeric keypad with decimal point for quantities and prices, email and phone keyboards where relevant. Text in fields is at least 16 px.
 - **The on-screen keyboard never hides the field** being edited.
 - **Logos and signature from the phone:** Add logo offers the gallery or camera; the signature is drawn with a finger.
-- **Drag to reorder** works by touch, with a press-and-hold on the grip so it never fights with scrolling.
+- **Drag to reorder** works by touch, with a press-and-hold on the grip (200 ms) so it never fights with scrolling: a quick swipe on the grip scrolls. The grip is 44 px, at the start of each line's card. The row menu's **Move up** and **Move down** do the same without dragging, which is also the way with a screen reader.
 - **System bars** (status bar, gesture bar) are respected, including when installed to the home screen.
 
 ### 4.2 On a computer
@@ -206,7 +208,7 @@ No router (single screen) and no backend. Any dependency not in this table needs
 └──────────────────────────────────────────────┴─────────────────┘
 ```
 
-- **Toolbar:** app name, save indicator ("Saving…" / "Saved"), New, Mark as paid, overflow menu (Download PDF file, Download backup, Import backup, Load example; Keyboard shortcuts join in Phase 9), theme menu (Match system, Light, Dark), and the primary **Export PDF** button, which opens the print view.
+- **Toolbar:** app name, save indicator ("Saving…" / "Saved"), New, Mark as paid, overflow menu (Download PDF file, Download backup, Import backup, Load example, Keyboard shortcuts), theme menu (Match system, Light, Dark), and the primary **Export PDF** button, which opens the print view.
 - **Sheet:** a white page with a soft shadow on a neutral canvas, at true page proportions. Here the sheet you edit is already the page that prints.
 - **Settings panel:** collapsible, on the right.
 
@@ -227,8 +229,8 @@ Every text on the sheet is editable in place: it looks like finished text, shows
 Line items:
 
 - **+ Add line** below the items; pressing Enter in the last row also adds one.
-- **Drag to reorder** using the grip handle at the start of each row (always visible on touch screens, on hover otherwise). Alt+↑/↓ does the same from the keyboard.
-- Row actions: duplicate, delete (with undo), in a row menu (⋯). The menu button is always visible on touch screens and in the card layout; in the table layout on a computer it shows on hover or focus.
+- **Drag to reorder** using the grip handle at the start of each row (always visible on touch screens, on hover otherwise). In the table layout the grip sits in the page margin, so the columns line up with the headings. Alt+↑/↓ does the same from the keyboard, keeping focus and the caret in the field; a screen reader hears "Moved to line 2 of 4". A drag works the same way in every browser (SortableJS's own pointer drag, not the browser's), with the dragged line lifted under the pointer.
+- Row actions: move up, move down, duplicate, delete (with undo), in a row menu (⋯), with their shortcuts shown on a computer. The menu button is always visible on touch screens and in the card layout; in the table layout on a computer it shows on hover or focus.
 - At least one row always exists.
 - Numbers are right-aligned with tabular figures; money inputs accept what people type (`1,200.50`, `1200.5`) and format on blur.
 
@@ -367,7 +369,7 @@ Choosing **New** opens a confirm dialog:
 - **Auto-numbering:** the trailing number of the invoice number increments on New.
 - **Payment terms:** Due on receipt, Net 7, Net 15, Net 30, Custom. Picking one sets the due date; editing the due date switches to Custom.
 - **Undo:** deleting a line or payment, removing a logo or signature, Mark as unpaid, and New all offer undo.
-- **Keyboard shortcuts** (computer): Ctrl/Cmd+P export, Ctrl/Cmd+Enter add line, Alt+↑/↓ move line, Ctrl/Cmd+Backspace delete line.
+- **Keyboard shortcuts** (computer): Ctrl/Cmd+P export (through Export PDF, so the one-time hint still shows), Ctrl/Cmd+Enter add a line (below the current one, or at the end), Alt+↑/↓ move line, Ctrl/Cmd+Shift+Backspace delete line. Ctrl/Cmd+Backspace keeps its usual meaning in a field (delete a word, or to the start of the line on a Mac). The current line is the one with a field in focus. They are listed under **Keyboard shortcuts** in the computer's menu, written as a Mac writes them (⌘ ⌥ ⇧ ⌫) on a Mac.
 - **Overdue hint:** if the due date has passed and money is still owed, a quiet "Overdue" chip appears (never printed).
 - **Load example:** fills the sheet with a sample tax invoice so a first-time visitor sees a finished result immediately: made-up names, `example.com` addresses and placeholder TIN and account numbers, partly paid, keeping the invoice's number. It does not ask first; it can be undone like New.
 
@@ -521,6 +523,7 @@ Paging:
 - What is not printed: a line nobody has typed into, a party with nothing filled in, and an empty detail together with its label (TIN, due date, reference, notes…). A line's GST treatment shows only when it is Zero-rated or Exempt.
 - A part taller than a whole page (possible only with very long text) starts its own page and is cut off at its foot; Preview and the export sheet say which part, so it can be shortened.
 - Touch sizing (16 px type, 44 px targets) applies only to the editing view, through a `touch-edit:` variant, so a phone exports exactly the pages a computer does.
+- At paper width the sheet being edited has the page's margins (16 mm by 15 mm). The table step's padding is limited to below paper width, because Tailwind orders container queries in mm before those in rem and a plain `@table:` padding would win.
 - Each editable field has a plain-text twin used in the paged view, so long text is never clipped and placeholders, controls, drag handles and the GST checklist never appear.
 - The page layout uses **container queries, never viewport breakpoints**, so the paged view is identical on a phone and a computer. The sheet has two steps, defined once as tokens: **table** (`--container-table`, 38rem), where line items become a table and the header splits into two columns, and **paper** (`--container-paper`, 200mm), where the sheet is the real page with margins in mm and type in pt.
 - In the editing view on a touch screen, the sheet's type stays at 16 px even at paper width (a tablet), so no field is too small to type in. The paged view does not follow this.
@@ -578,7 +581,7 @@ src/
   components/
     app/          AppBar  BottomActionBar  SettingsPanel  GstChecklist  NewInvoiceDialog
                   ExportSheet  PrintDialogs  SaveIndicator  PaidButton  OverflowMenu  UpdateToast  UndoToast
-                  ThemeMenu  ThemeRadioItems  BackupDialogs  SignaturePad
+                  ThemeMenu  ThemeRadioItems  BackupDialogs  SignaturePad  ShortcutsDialog
                   settings/   CurrencySettings  GstSettings  DiscountSettings  ServiceChargeSettings
                               ExtraChargesSettings  AppearanceSettings
     paper/        InvoicePaper  PagedInvoice  PageMeasure  PagePreview  PartyBlock  LogoSlot  InvoiceMeta  ItemsTable  ItemRow

@@ -21,6 +21,19 @@ export function focusSheetField(field: ChecklistField): boolean {
 }
 
 /**
+ * Focuses a line's field once the sheet has rendered it: its description, after the line
+ * is added, duplicated or put back. Resolves false when the line is not on the sheet.
+ */
+export async function focusLine(id: string, field = 'description'): Promise<boolean> {
+  await nextTick()
+  const target = document.querySelector<HTMLElement>(
+    `[data-sheet="edit"] [data-line-id="${CSS.escape(id)}"] [data-field="${field}"]`,
+  )
+  target?.focus()
+  return target !== null
+}
+
+/**
  * Takes the person from the settings to a field on the sheet (the GST checklist). On a
  * phone the settings sheet closes first and the field is focused as it does, instead of
  * the Settings button it would otherwise return focus to (see App.vue).

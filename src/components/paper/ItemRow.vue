@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Copy, Ellipsis, Trash2 } from '@lucide/vue'
+import { ArrowDown, ArrowUp, Copy, Ellipsis, GripVertical, Trash2 } from '@lucide/vue'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -14,7 +14,7 @@ import EditableNumber from '@/components/fields/EditableNumber.vue'
 import EditableSelect from '@/components/fields/EditableSelect.vue'
 import EditableText from '@/components/fields/EditableText.vue'
 import IconButton from '@/components/ui/IconButton.vue'
-import { menuItemClass } from '@/components/ui/controlClasses'
+import { menuKbdClass as kbdClass, menuItemClass } from '@/components/ui/controlClasses'
 import { formatMoney } from '@/domain/currency'
 import { GST_TREATMENTS } from '@/domain/gst'
 import type { GstTreatment, LineItem } from '@/domain/invoice'
@@ -22,18 +22,23 @@ import { LIMITS } from '@/domain/invoice'
 import { lineFitsLimits } from '@/domain/lines'
 import { formatQuantity, parseQuantity } from '@/domain/money'
 import { useIsPaged } from '@/composables/useSheetMode'
+import { shortcutLabel } from '@/composables/useShortcuts'
 import { useInvoiceStore } from '@/stores/invoice'
 
 // One line item. A card in a narrow sheet (a phone), a table row in a wide one; the
 // switch is a container query on the sheet, so it never depends on the screen.
-// In the paged view: no menu, no labels, and the GST treatment only as a tag on a line
-// that is not standard.
+// In the paged view: no menu, no grip, no labels, and the GST treatment only as a tag on
+// a line that is not standard.
+// The grip is for dragging with a pointer or finger only; the keyboard moves a line with
+// Alt+↑/↓ or the row menu, which is also the way for a screen reader.
 const props = defineProps<{
   item: LineItem
   /** Position on the invoice, from 1, used in accessible names. */
   number: number
   amountMinor: number
   isLast: boolean
+  canMoveUp: boolean
+  canMoveDown: boolean
 }>()
 
 const emit = defineEmits<{
@@ -41,6 +46,7 @@ const emit = defineEmits<{
   addAfter: []
   duplicate: []
   remove: []
+  move: [by: -1 | 1]
 }>()
 
 const store = useInvoiceStore()
@@ -48,13 +54,23 @@ const paged = useIsPaged()
 const showsGst = computed(
   () => store.invoice.gst !== null && (!paged || props.item.gstTreatment !== 'standard'),
 )
-const rowClass =
-  "group/row grid grid-cols-[4.75em_minmax(0,1fr)_auto] items-start gap-x-3 rounded-[0.5em] border border-rule p-3 [grid-template-areas:'desc_desc_menu'_'details_details_details'_'qty_price_price'_'gst_gst_amount'] @table:grid-cols-(--items-cols) @table:rounded-none @table:border-0 @table:border-b @table:px-0 @table:py-[0.4em]"
+// A card has the grip at its start, with the line's fields lined up after it. A table row
+// reaches into the sheet's margin and keeps its grip there, so the columns line up with
+// the headings; the row's rule starts where its fields do. The grip has to be inside the
+// row's box: SortableJS reads a pointer left of the rows as "move to the top".
+const rowClass = paged
+  ? "grid grid-cols-[4.75em_minmax(0,1fr)_auto] items-start gap-x-3 rounded-[0.5em] border border-rule p-3 [grid-template-areas:'desc_desc_menu'_'details_details_details'_'qty_price_price'_'gst_gst_amount'] @table:grid-cols-(--items-cols) @table:rounded-none @table:border-0 @table:border-b @table:px-0 @table:py-[0.4em]"
+  : "group/row relative grid grid-cols-[auto_4.75em_minmax(0,1fr)_auto] items-start gap-x-3 rounded-[0.5em] border border-rule bg-paper p-3 pl-1 [grid-template-areas:'grip_desc_desc_menu'_'._details_details_details'_'._qty_price_price'_'._gst_gst_amount'] @table:grid-cols-(--items-cols) @table:-ml-8 @table:rounded-none @table:border-0 @table:py-[0.4em] @table:pr-0 @table:pl-8 @table:after:absolute @table:after:right-0 @table:after:bottom-0 @table:after:left-8 @table:after:border-b @table:after:border-rule @table:after:content-[''] @table:touch-edit:-ml-11 @table:touch-edit:pl-11 @table:touch-edit:after:left-11 [&.sortable-chosen]:z-10 [&.sortable-drag]:rounded-[0.5em] [&.sortable-drag]:opacity-100! [&.sortable-drag]:shadow-pop [&.sortable-ghost]:opacity-40"
 // Written out in full so Tailwind finds both; the paged table has no menu column.
 const tableAreas = paged
   ? "@table:[grid-template-areas:'desc_qty_price_amount'_'details_._._.'_'gst_._._.']"
   : "@table:[grid-template-areas:'desc_qty_price_amount_menu'_'details_._._._.'_'gst_._._._.']"
 const currency = computed(() => store.invoice.currency)
+const keys = {
+  up: shortcutLabel('moveLineUp'),
+  down: shortcutLabel('moveLineDown'),
+  remove: shortcutLabel('deleteLine'),
+}
 
 const treatmentOptions = (Object.keys(GST_TREATMENTS) as GstTreatment[]).map((value) => ({
   value,
@@ -98,6 +114,19 @@ function onEnter(event: KeyboardEvent): void {
 
 <template>
   <li :data-line-id="item.id" :class="[rowClass, tableAreas]">
+    <span
+      v-if="!paged"
+      aria-hidden="true"
+      data-drag-handle
+      title="Drag to move"
+      :class="[
+        'flex h-touch w-8 cursor-grab touch-manipulation items-center justify-center rounded-[0.25em] text-ink-muted [grid-area:grip] hover:bg-sheet-field hover:text-ink active:cursor-grabbing pointer-fine:h-[1.75em] pointer-fine:w-[1.25em] [&_svg]:size-[1.1em]',
+        // In a table row: in the margin, beside the description, shown on hover or focus.
+        '@table:absolute @table:top-[0.4em] @table:left-0 @table:opacity-0 @table:[grid-area:auto] @table:group-focus-within/row:opacity-100 @table:group-hover/row:opacity-100 @table:in-[.sortable-chosen]:opacity-100 touch-edit:w-touch touch-edit:opacity-100!',
+      ]"
+    >
+      <GripVertical />
+    </span>
     <EditableText
       :model-value="item.description"
       :label="`Description, line ${number}`"
@@ -189,6 +218,7 @@ function onEnter(event: KeyboardEvent): void {
         <DropdownMenuTrigger as-child>
           <IconButton
             :label="`Actions, line ${number}`"
+            data-row-menu
             tone="sheet"
             class="@table:opacity-0 @table:group-focus-within/row:opacity-100 @table:group-hover/row:opacity-100 @table:data-[state=open]:opacity-100 touch-edit:opacity-100!"
           >
@@ -203,6 +233,22 @@ function onEnter(event: KeyboardEvent): void {
           >
             <DropdownMenuItem
               :class="menuItemClass"
+              :disabled="!canMoveUp"
+              @select="emit('move', -1)"
+            >
+              <ArrowUp aria-hidden="true" /> Move up
+              <kbd :class="kbdClass">{{ keys.up }}</kbd>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              :class="menuItemClass"
+              :disabled="!canMoveDown"
+              @select="emit('move', 1)"
+            >
+              <ArrowDown aria-hidden="true" /> Move down
+              <kbd :class="kbdClass">{{ keys.down }}</kbd>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              :class="menuItemClass"
               :disabled="!store.canAddLine"
               @select="emit('duplicate')"
             >
@@ -210,6 +256,7 @@ function onEnter(event: KeyboardEvent): void {
             </DropdownMenuItem>
             <DropdownMenuItem :class="[menuItemClass, 'text-danger']" @select="emit('remove')">
               <Trash2 aria-hidden="true" /> Delete line
+              <kbd :class="kbdClass">{{ keys.remove }}</kbd>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenuPortal>

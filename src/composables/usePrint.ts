@@ -2,7 +2,7 @@ import { onScopeDispose, watchEffect } from 'vue'
 import { exportTitle } from '@/domain/fileName'
 import { PAGE_SIZES } from '@/domain/page'
 import { useInvoiceStore } from '@/stores/invoice'
-import { usePagination } from './usePagination'
+import { usePagination, type Pagination } from './usePagination'
 
 /**
  * The print view (PLAN.md §5.5): the browser prints the paged view, one page per sheet
@@ -56,9 +56,9 @@ export function canPrint(): boolean {
  * not open one (some phone browsers ignore the request), so the app can offer the PDF
  * file instead.
  */
-export function usePrint(): { print: () => Promise<boolean> } {
-  const pagination = usePagination()
-
+export function usePrint(pagination: Pagination = usePagination()): {
+  print: () => Promise<boolean>
+} {
   async function print(): Promise<boolean> {
     if (!canPrint()) return false
     await pagination.settle()

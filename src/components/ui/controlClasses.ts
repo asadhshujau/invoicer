@@ -15,3 +15,7 @@ export const hintClass = 'mt-2 text-sm text-fg-muted'
 /** An item in a dropdown menu: 44 px tall on touch screens. */
 export const menuItemClass =
   'flex min-h-touch cursor-default items-center gap-3 rounded-[0.5rem] px-3 text-sm outline-none select-none pointer-fine:min-h-9 data-[disabled]:opacity-50 data-[highlighted]:bg-surface-muted [&_svg]:size-4'
+
+/** A menu item's keyboard shortcut, at its end. Only where there is likely a keyboard. */
+export const menuKbdClass =
+  'ml-auto hidden pl-6 font-sans text-xs text-fg-muted pointer-fine:inline'

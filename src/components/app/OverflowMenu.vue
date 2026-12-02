@@ -5,6 +5,7 @@ import {
   FileDown,
   FileInput,
   FilePlus,
+  Keyboard,
   Printer,
   Sparkles,
 } from '@lucide/vue'
@@ -31,7 +32,7 @@ import ThemeRadioItems from './ThemeRadioItems.vue'
 // a computer has New in the toolbar. Each device has the other way to a PDF here
 // (PLAN.md §4.7): Download PDF file on a computer, Print on a phone where the browser can.
 // Then backup and the example invoice (PLAN.md §4.10). On a phone it also has the theme,
-// which a computer has in its toolbar.
+// which a computer has in its toolbar, and a computer has the keyboard shortcuts.
 const store = useInvoiceStore()
 const ui = useUiStore()
 const isDesktop = useIsDesktop()
@@ -85,6 +86,12 @@ const { downloadBackup, chooseBackup, loadExample } = useBackup()
         <DropdownMenuItem :class="itemClass" :disabled="!store.ready" @select="loadExample">
           <Sparkles aria-hidden="true" /> Load example
         </DropdownMenuItem>
+        <template v-if="isDesktop">
+          <DropdownMenuSeparator class="my-1 h-px bg-border" />
+          <DropdownMenuItem :class="itemClass" @select="ui.shortcutsDialogOpen = true">
+            <Keyboard aria-hidden="true" /> Keyboard shortcuts
+          </DropdownMenuItem>
+        </template>
         <template v-if="!isDesktop">
           <DropdownMenuSeparator class="my-1 h-px bg-border" />
           <DropdownMenuLabel class="px-3 pt-1 pb-1 text-xs font-medium text-fg-muted">

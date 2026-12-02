@@ -7,6 +7,7 @@ import ExportSheet from '@/components/app/ExportSheet.vue'
 import NewInvoiceDialog from '@/components/app/NewInvoiceDialog.vue'
 import PrintDialogs from '@/components/app/PrintDialogs.vue'
 import SettingsPanel from '@/components/app/SettingsPanel.vue'
+import ShortcutsDialog from '@/components/app/ShortcutsDialog.vue'
 import StorageNotice from '@/components/app/StorageNotice.vue'
 import UndoToast from '@/components/app/UndoToast.vue'
 import InvoicePaper from '@/components/paper/InvoicePaper.vue'
@@ -20,6 +21,7 @@ import { useIsDesktop } from '@/composables/useMediaQuery'
 import { usePageStyle } from '@/composables/usePageStyle'
 import { providePagination } from '@/composables/usePagination'
 import { usePrintSetup } from '@/composables/usePrint'
+import { useShortcuts } from '@/composables/useShortcuts'
 import { useKeepFieldAboveKeyboard } from '@/composables/useSoftKeyboard'
 import { useTheme } from '@/composables/useTheme'
 import { useInvoiceStore } from '@/stores/invoice'
@@ -35,8 +37,9 @@ void ui.loadPrintHint()
 useAutosave()
 useKeepFieldAboveKeyboard()
 // One page plan for Preview, the PDF file and print (PLAN.md §5.5).
-providePagination()
+const pagination = providePagination()
 usePrintSetup()
+useShortcuts(pagination)
 
 const pageStyle = usePageStyle()
 const settingsPanelId = useId()
@@ -120,7 +123,10 @@ watch(isDesktop, (desktop) => {
     <PrintDialogs />
     <BackupDialogs v-if="store.ready" />
     <NewInvoiceDialog v-if="store.ready" />
+    <ShortcutsDialog />
     <PageMeasure v-if="store.ready" />
+    <!-- What changed when nothing visible says so, for screen readers (ui.announce). -->
+    <p aria-live="polite" class="sr-only" data-testid="announcer">{{ ui.announcement }}</p>
   </div>
 
   <!-- What the print view prints: the paged view alone (styles/print.css). -->

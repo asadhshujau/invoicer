@@ -498,6 +498,23 @@ export const useInvoiceStore = defineStore('invoice', () => {
   }
 
   /**
+   * Moves a line to `toIndex` among the lines, by drag or keyboard (PLAN.md §4.3).
+   * Returns false when the line is not there, the place is out of range, or it is
+   * already in that place, so nothing is saved for a drop where it started.
+   */
+  function moveLine(id: string, toIndex: number): boolean {
+    const from = invoice.value.items.findIndex((item) => item.id === id)
+    const last = invoice.value.items.length - 1
+    if (from === -1 || !Number.isInteger(toIndex) || toIndex < 0 || toIndex > last) return false
+    if (from === toIndex) return false
+    change((draft) => {
+      const [line] = draft.items.splice(from, 1)
+      if (line) draft.items.splice(toIndex, 0, line)
+    })
+    return true
+  }
+
+  /**
    * Removes a line. At least one line always exists, so removing the only one leaves a
    * blank line in its place. Returns what restoreLine needs to undo it.
    */
@@ -878,6 +895,7 @@ export const useInvoiceStore = defineStore('invoice', () => {
     addLine,
     updateLine,
     duplicateLine,
+    moveLine,
     removeLine,
     restoreLine,
     setLogo,

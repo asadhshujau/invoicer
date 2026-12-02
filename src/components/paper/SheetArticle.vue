@@ -16,7 +16,9 @@ import TotalsBlock from './TotalsBlock.vue'
 //
 // At paper width the sheet is the real page: page size, margins in mm, type in pt; on a
 // touch screen the editing view keeps its type at 16 px, so fields are comfortable to
-// type in.
+// type in. The table step's padding stops at paper width: Tailwind orders container
+// queries in mm before those in rem, so a plain @table: padding would win over @paper:'s.
+// The wider left padding on touch makes room for the lines' 44 px drag grips.
 //
 // In the paged view it draws the segments it is given: one page's share of the sheet
 // (`page`), or the whole sheet in one column for measuring. The parts are spaced by
@@ -41,7 +43,7 @@ const WHOLE_SHEET: readonly PageSegment[] = [
 const shown = computed(() => props.segments ?? WHOLE_SHEET)
 
 const editClass =
-  'rounded-sheet px-4 py-6 text-base shadow-sheet @paper:min-h-(--page-height) @paper:px-[16mm] @paper:py-[15mm] @paper:text-[10.5pt] @table:px-10 @table:py-10 @paper:touch-edit:text-base'
+  'rounded-sheet px-4 py-6 text-base shadow-sheet @paper:min-h-(--page-height) @paper:px-[16mm] @paper:py-[15mm] @paper:text-[10.5pt] @table:@max-paper:px-10 @table:@max-paper:py-10 @table:@max-paper:touch-edit:pl-12 @paper:touch-edit:text-base'
 const pagedClass = 'px-[16mm] py-[15mm] text-[10.5pt]'
 const pageClass = 'h-(--page-height) overflow-hidden *:first:mt-0'
 </script>

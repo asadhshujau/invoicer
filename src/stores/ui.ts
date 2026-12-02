@@ -47,6 +47,8 @@ export interface UndoOptions {
 export const UNDO_DURATION_MS = 8000
 /** New clears the whole invoice, so its undo stays longer (PLAN.md §4.8). */
 export const NEW_INVOICE_UNDO_MS = 10_000
+/** Long enough for screen readers to notice the live region was emptied. */
+const ANNOUNCE_DELAY_MS = 50
 
 export const useUiStore = defineStore('ui', () => {
   /** The settings bottom sheet, on phones and tablets. */
@@ -68,6 +70,13 @@ export const useUiStore = defineStore('ui', () => {
   /** Light, dark, or following the system (PLAN.md §4.10). Read before the app shows. */
   const theme = ref<ThemePreference>(readThemePreference())
   const backupDialog = shallowRef<BackupDialog | null>(null)
+  /** The list of keyboard shortcuts, from the menu on a computer. */
+  const shortcutsDialogOpen = ref(false)
+  /**
+   * A short message for screen readers, read out politely (LiveAnnouncer): what changed
+   * when nothing visible says so, like a line moved by keyboard.
+   */
+  const announcement = ref('')
   const toast = shallowRef<UndoToast | null>(null)
   let nextToastId = 1
 
@@ -111,6 +120,19 @@ export const useUiStore = defineStore('ui', () => {
     end(offer)
   }
 
+  /**
+   * Reads a message out. Cleared first, so the same words twice are read twice: a live
+   * region announces a change, not a value.
+   */
+  let announcing: ReturnType<typeof setTimeout> | undefined
+  function announce(message: string): void {
+    clearTimeout(announcing)
+    announcement.value = ''
+    announcing = setTimeout(() => {
+      announcement.value = message
+    }, ANNOUNCE_DELAY_MS)
+  }
+
   /** Chooses the theme. If it cannot be stored, it still applies for this visit. */
   function setTheme(next: ThemePreference): void {
     theme.value = next
@@ -150,6 +172,9 @@ export const useUiStore = defineStore('ui', () => {
     theme,
     setTheme,
     backupDialog,
+    shortcutsDialogOpen,
+    announcement,
+    announce,
     toast,
     offerUndo,
     undo,

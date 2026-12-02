@@ -446,6 +446,52 @@ describe('editing actions', () => {
       expect(store.invoice.items).toHaveLength(2)
     })
 
+    describe('moving', () => {
+      async function threeLines() {
+        const store = await loaded()
+        const ids = [firstLineId(store), store.addLine() ?? '', store.addLine() ?? '']
+        const order = () => store.invoice.items.map((item) => ids.indexOf(item.id))
+        return { store, ids, order }
+      }
+
+      it('moves a line down and up', async () => {
+        const { store, ids, order } = await threeLines()
+        expect(store.moveLine(ids[0] ?? '', 2)).toBe(true)
+        expect(order()).toEqual([1, 2, 0])
+        expect(store.moveLine(ids[0] ?? '', 1)).toBe(true)
+        expect(order()).toEqual([1, 0, 2])
+        expect(store.moveLine(ids[2] ?? '', 0)).toBe(true)
+        expect(order()).toEqual([2, 1, 0])
+      })
+
+      it('counts a move as a change only when the line goes somewhere new', async () => {
+        const { store, ids, order } = await threeLines()
+        const before = store.revision
+        expect(store.moveLine(ids[1] ?? '', 1)).toBe(false)
+        expect(store.revision).toBe(before)
+        expect(store.moveLine(ids[1] ?? '', 0)).toBe(true)
+        expect(store.revision).toBe(before + 1)
+        expect(order()).toEqual([1, 0, 2])
+      })
+
+      it('refuses a place that is not among the lines, and a line that is not there', async () => {
+        const { store, ids, order } = await threeLines()
+        expect(store.moveLine(ids[0] ?? '', -1)).toBe(false)
+        expect(store.moveLine(ids[0] ?? '', 3)).toBe(false)
+        expect(store.moveLine(ids[0] ?? '', 1.5)).toBe(false)
+        expect(store.moveLine('no-such-line', 0)).toBe(false)
+        expect(order()).toEqual([0, 1, 2])
+      })
+
+      it('keeps the new order after a reload', async () => {
+        const { store, ids } = await threeLines()
+        store.moveLine(ids[2] ?? '', 0)
+        await store.save()
+        const reloaded = await reloadApp()
+        expect(reloaded.invoice.items.map((item) => item.id)).toEqual([ids[2], ids[0], ids[1]])
+      })
+    })
+
     it('restores a removed line after a reload', async () => {
       const store = await loaded()
       store.addLine()
