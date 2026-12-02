@@ -10,6 +10,7 @@ import { usePagination } from '@/composables/usePagination'
 import { loadPdfLibraries, makePdfFile, PdfError } from '@/composables/usePdfFile'
 import { canShareFiles, downloadFile, shareFile } from '@/composables/useShare'
 import { exportFileName } from '@/domain/fileName'
+import { isBlankInvoice } from '@/domain/lines'
 import { PAGE_SIZES } from '@/domain/page'
 import { useInvoiceStore } from '@/stores/invoice'
 import { useUiStore } from '@/stores/ui'
@@ -38,6 +39,8 @@ let controller: AbortController | null = null
 const fileName = computed(() => exportFileName(store.invoice))
 const pageCount = computed(() => pagination.pages.value.length)
 const title = computed(() => (isDesktop.value ? 'Download PDF file' : 'Save PDF'))
+// Saving a blank invoice is allowed, as any invoice is; it just says what it will hold.
+const blank = computed(() => isBlankInvoice(store.invoice))
 
 const sizeText = computed(() => {
   const bytes = file.value?.size ?? 0
@@ -147,6 +150,14 @@ onBeforeUnmount(release)
         data-testid="export-status"
       >
         {{ status }}
+      </p>
+      <p
+        v-if="blank"
+        class="rounded-control border border-border px-3 py-2 text-sm text-fg-muted"
+        data-testid="blank-note"
+      >
+        Nothing is filled in yet, so the PDF shows only the title, dates and totals. Add your
+        business, the client and a line first.
       </p>
       <p
         v-if="pagination.tooTall.value.length"

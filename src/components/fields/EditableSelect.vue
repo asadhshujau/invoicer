@@ -35,7 +35,7 @@ function onChange(event: Event): void {
       :value="modelValue"
       :aria-label="label"
       :class="fit ? '[field-sizing:content]' : 'w-full'"
-      class="min-w-0 cursor-pointer appearance-none bg-transparent pr-[1.1em] text-inherit outline-none touch-edit:min-h-touch"
+      class="min-h-6 min-w-0 cursor-pointer appearance-none bg-transparent pr-[1.1em] text-inherit outline-none touch-edit:min-h-touch"
       @change="onChange"
     >
       <option v-for="option in options" :key="option.value" :value="option.value">

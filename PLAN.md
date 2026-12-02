@@ -7,7 +7,7 @@
 
 A beautiful, local-first invoice maker. No login, no server. The invoice sheet on screen is the editor and is also exactly what gets exported to PDF.
 
-Revision 21 changes: Phase 9. **Delete line is Ctrl/Cmd+Shift+Backspace**, as you decided on 2026-12-03, because Ctrl/Cmd+Backspace already deletes text in a field (§4.10). `@types/sortablejs` and `@axe-core/playwright` approved as dev dependencies (§3). How lines are reordered: the grip, the press-and-hold on touch, the row menu's Move up and Move down, and what is read out (§4.1, §4.3). The keyboard shortcuts list in the computer's menu (§4.2, §4.10). How two open tabs keep each other up to date (§4.11, §5.3). The sheet being edited on a computer now has the page's margins in mm (§5.5).
+Revision 21 changes: Phase 9. **Delete line is Ctrl/Cmd+Shift+Backspace**, as you decided on 2026-12-03, because Ctrl/Cmd+Backspace already deletes text in a field (§4.10). `@types/sortablejs` and `@axe-core/playwright` approved as dev dependencies (§3). How lines are reordered: the grip, the press-and-hold on touch, the row menu's Move up and Move down, and what is read out (§4.1, §4.3). The keyboard shortcuts list in the computer's menu (§4.2, §4.10). How two open tabs keep each other up to date (§4.11, §5.3). The accessibility scan and the 24 px field minimum (§4.11). A note for a blank invoice in Preview and Save PDF (§4.1, §4.7). The undo after New, import and the example reports images it could not store again (§4.8). The sheet being edited on a computer now has the page's margins in mm (§5.5).
 
 Revision 20 changes: Phase 8 records how the extras behave: the settings sections and the GST checklist's jump to a field (§4.5); where the theme choice sits and how dark mode avoids a flash (§4.1, §4.2, §4.10); what each template looks like and how the accent colour is checked (§4.10); the signature's place on the sheet and how it is drawn (§4.10, §5.5); how a backup is checked and imported, with confirmation and undo (§4.10, §5.3); and Load example (§4.10). Folder structure updated (§5.7).
 
@@ -173,7 +173,7 @@ No router (single screen) and no backend. Any dependency not in this table needs
 - **Settings** sits in the top bar on a phone, as an icon button next to the menu (⋯), so the bottom bar keeps Preview, Mark as paid and Save PDF.
 - **Theme** (Match system, Light, Dark) is in the top-bar menu (⋯) on a phone, below backup and the example; a computer has it in the toolbar.
 - The bar **steps aside while the on-screen keyboard is up** (a text field has focus and the page has shrunk), so it never sits between the keyboard and the field. Focus alone is not the signal: on Android, Back closes the keyboard but leaves focus in the field.
-- **Preview** shows the real page, scaled to fit the screen, as it will export. Editing happens in the comfortable reflowed view; Preview is the proof.
+- **Preview** shows the real page, scaled to fit the screen, as it will export. Editing happens in the comfortable reflowed view; Preview is the proof. For an invoice with neither party nor any line filled in, a note above the page says nothing is filled in yet, with a link back to Edit.
 - **Settings** open as a bottom sheet that can be swiped away.
 - **Touch targets** are at least 44 px. Row actions that appear on hover on desktop are always visible, or one tap away, on touch.
 - **The right keyboard for each field:** numeric keypad with decimal point for quantities and prices, email and phone keyboards where relevant. Text in fields is at least 16 px.
@@ -320,6 +320,7 @@ Two ways to get the PDF, one set of pages.
 - **Save to phone** puts the PDF in the phone's Downloads, where WhatsApp, Viber, Telegram and email can attach it like any other file.
 - **Share** opens Android's share sheet with the PDF already attached, to send it straight to one of those apps (D11).
 - Nothing is uploaded; the file is made on the phone and it works offline.
+- A blank invoice (no party and no line filled in) can still be saved; a note says the PDF will show only the title, dates and totals.
 
 **On a computer — Export PDF.** Opens the browser's print view with only the invoice on the page; choose "Save as PDF" as the destination, or send it to a printer. Ctrl/Cmd+P does the same. A one-time hint explains the "Save as PDF" step.
 
@@ -345,7 +346,7 @@ Choosing **New** opens a confirm dialog:
 - Link **Download a backup first**, which saves the current invoice's backup file.
 - On confirm: line items, payments, notes, reference and charges are always cleared, and so are the buyer details unless Keep client details is ticked; the invoice date becomes today; the invoice number advances (`INV-0007` → `INV-0008`).
 - With both boxes unticked, everything is cleared back to a blank invoice. The invoice number still advances, so numbers are not reused by accident. The two boxes are independent: the client can be kept without the business details.
-- An **Undo** toast is available for about 10 seconds and restores the previous invoice in full.
+- An **Undo** toast is available for about 10 seconds and restores the previous invoice in full. If its logo or signature cannot be stored again (the device is out of space), a dialog says so and what to do, rather than letting them go missing at the next visit. Import backup and Load example share this undo.
 - Anything not in the list above starts as on a blank invoice even when the box is ticked: payment terms go back to Due on receipt (confirmed: they are not carried over), and the exchange rate, discount and title are reset (the title follows the kept GST setting).
 - New sits in the toolbar on a computer and in the top-bar menu (⋯) on a phone. The dialog shows the number the new invoice will get.
 
@@ -381,7 +382,7 @@ Choosing **New** opens a confirm dialog:
 - **Storage unavailable.** If IndexedDB cannot be used (some private modes, full storage), the app keeps working in memory and shows a clear, non-blocking notice that changes will not be kept.
 - **Money correctness.** No floating-point money math; see §5.2.
 - **Privacy.** No analytics, no remote fonts, no third-party requests. Stated in the app: "Your data stays in this browser."
-- **Accessibility.** Full keyboard operation, visible focus, labelled controls, reduced-motion support, WCAG AA contrast in both themes.
+- **Accessibility.** Full keyboard operation, visible focus, labelled controls, reduced-motion support, WCAG AA contrast in both themes. Every field on the sheet is at least 24 px tall (WCAG 2.2's smallest target), 44 px on touch. An axe-core scan against WCAG 2.2 A and AA runs in the end-to-end tests over every state (blank, filled, settings, menus, dialogs, Preview, the export sheet, the toast), at phone size and on a computer, in light and dark; it must find nothing serious or critical. Tab reaches every group of choices in the settings, including the colour swatches.
 - **Multi-page invoices** and **page size** (covered above).
 
 ---
@@ -578,7 +579,7 @@ src/
                   useTheme.ts  useShortcuts.ts  useSortableRows.ts  useAppUpdate.ts
                   useMediaQuery.ts  useNumericText.ts  useSoftKeyboard.ts  usePageStyle.ts
                   useImageFile.ts  useSheetMode.ts  useExport.ts  useSheetColors.ts
-                  useJumpToField.ts  useBackup.ts  useTabSync.ts
+                  useJumpToField.ts  useBackup.ts  useTabSync.ts  useSwapUndo.ts
   components/
     app/          AppBar  BottomActionBar  SettingsPanel  GstChecklist  NewInvoiceDialog
                   ExportSheet  PrintDialogs  SaveIndicator  PaidButton  OverflowMenu  UpdateToast  UndoToast

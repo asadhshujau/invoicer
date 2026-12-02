@@ -28,8 +28,11 @@ function onSwatch(value: unknown): void {
 }
 
 const ids = { template: useId(), accent: useId(), custom: useId(), warning: useId() }
+// The swatches flow as inline boxes, wrapping like words, so the presets and the custom
+// colour share rows. The preset group is an inline box rather than `display: contents`,
+// which would leave it no box to take focus: Tab would skip every swatch.
 const swatchClass =
-  'relative grid size-touch place-items-center rounded-full outline-none ring-offset-2 ring-offset-surface focus-visible:ring-2 focus-visible:ring-focus pointer-fine:size-9 [&_svg]:size-4'
+  'relative m-0.5 inline-grid size-touch align-middle place-items-center rounded-full outline-none ring-offset-2 ring-offset-surface focus-visible:ring-2 focus-visible:ring-focus pointer-fine:size-9 [&_svg]:size-4'
 </script>
 
 <template>
@@ -51,14 +54,14 @@ const swatchClass =
 
     <div>
       <h3 :id="ids.accent" :class="sectionHeadingClass">Colour</h3>
-      <div class="flex flex-wrap items-center gap-1">
+      <div class="-m-0.5 leading-none">
         <RadioGroupRoot
           :model-value="isPreset ? accent : undefined"
           :aria-labelledby="ids.accent"
           :aria-describedby="readable ? undefined : ids.warning"
           orientation="horizontal"
           loop
-          class="contents"
+          class="inline"
           @update:model-value="onSwatch"
         >
           <RadioGroupItem

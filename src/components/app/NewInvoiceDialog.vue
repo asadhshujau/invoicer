@@ -3,8 +3,9 @@ import { computed, reactive, useId, watch } from 'vue'
 import Button from '@/components/ui/Button.vue'
 import Dialog from '@/components/ui/Dialog.vue'
 import { useBackup } from '@/composables/useBackup'
+import { useSwapUndo } from '@/composables/useSwapUndo'
 import { useInvoiceStore, type NewInvoiceChoice } from '@/stores/invoice'
-import { NEW_INVOICE_UNDO_MS, useUiStore } from '@/stores/ui'
+import { useUiStore } from '@/stores/ui'
 
 // New (PLAN.md §4.8): confirms clearing the invoice, with Keep my business details ticked
 // and Keep client details unticked, then offers an undo that puts the previous invoice
@@ -12,6 +13,7 @@ import { NEW_INVOICE_UNDO_MS, useUiStore } from '@/stores/ui'
 // A link saves a backup of the invoice first, for keeping a copy.
 const store = useInvoiceStore()
 const ui = useUiStore()
+const { offerSwapUndo } = useSwapUndo()
 const { downloadBackup } = useBackup()
 
 const DEFAULT_CHOICE: NewInvoiceChoice = { keepDetails: true, keepClient: false }
@@ -46,10 +48,7 @@ const cleared = computed(() => (choice.keepClient ? 'The lines' : 'The client, l
 function start(): void {
   const replaced = store.startNewInvoice({ ...choice })
   ui.newInvoiceDialogOpen = false
-  ui.offerUndo('New invoice started', () => void store.undoNewInvoice(replaced), {
-    durationMs: NEW_INVOICE_UNDO_MS,
-    onExpire: () => void store.discardPreviousInvoice(replaced),
-  })
+  offerSwapUndo('New invoice started', replaced)
 }
 </script>
 

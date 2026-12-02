@@ -1,6 +1,6 @@
 import { createLineItem } from './defaults'
 import { newId } from './ids'
-import type { LineItem } from './invoice'
+import type { Invoice, LineItem, Party } from './invoice'
 import { LIMITS } from './invoice'
 import { lineAmount } from './money'
 
@@ -37,4 +37,18 @@ export function isBlankLine(line: LineItem): boolean {
     line.unitPriceMinor === blank.unitPriceMinor &&
     line.gstTreatment === blank.gstTreatment
   )
+}
+
+/** True for a party with nothing filled in: no text and no logo. Left off the page. */
+export function isBlankParty(party: Party): boolean {
+  const { logoAssetId, ...text } = party
+  return logoAssetId === null && Object.values(text).every((value) => value.trim() === '')
+}
+
+/**
+ * True for an invoice nobody has started filling in: neither party and no line. Its page
+ * shows only the title, the dates and zero totals, so Preview and Save PDF say so.
+ */
+export function isBlankInvoice(invoice: Invoice): boolean {
+  return isBlankParty(invoice.from) && isBlankParty(invoice.to) && invoice.items.every(isBlankLine)
 }

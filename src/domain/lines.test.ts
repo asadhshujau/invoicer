@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { createLineItem } from './defaults'
+import { createBlankInvoice, createLineItem } from './defaults'
 import { LIMITS } from './invoice'
-import { duplicateLineItem, isBlankLine, lineFitsLimits } from './lines'
-import { line } from './test-fixtures'
+import {
+  duplicateLineItem,
+  isBlankInvoice,
+  isBlankLine,
+  isBlankParty,
+  lineFitsLimits,
+} from './lines'
+import { fullInvoice, line } from './test-fixtures'
 
 describe('lineFitsLimits', () => {
   it('accepts ordinary lines and zero', () => {
@@ -62,5 +68,32 @@ describe('isBlankLine', () => {
     expect(isBlankLine({ ...blank, quantityMilli: 2000 })).toBe(false)
     expect(isBlankLine({ ...blank, unitPriceMinor: 1 })).toBe(false)
     expect(isBlankLine({ ...blank, gstTreatment: 'exempt' })).toBe(false)
+  })
+})
+
+describe('isBlankParty and isBlankInvoice', () => {
+  it('counts a party as blank only with no text and no logo', () => {
+    const blank = createBlankInvoice().from
+    expect(isBlankParty(blank)).toBe(true)
+    expect(isBlankParty({ ...blank, name: '   ' })).toBe(true)
+    expect(isBlankParty({ ...blank, phone: '7' })).toBe(false)
+    expect(isBlankParty({ ...blank, logoAssetId: 'logo' })).toBe(false)
+  })
+
+  it('counts a new invoice as blank, and any party or line typed into as not', () => {
+    const invoice = createBlankInvoice()
+    expect(isBlankInvoice(invoice)).toBe(true)
+    expect(isBlankInvoice({ ...invoice, to: { ...invoice.to, name: 'Acme' } })).toBe(false)
+    const typed = {
+      ...invoice,
+      items: [...invoice.items, { ...createLineItem(), quantityMilli: 2000 }],
+    }
+    expect(isBlankInvoice(typed)).toBe(false)
+    expect(isBlankInvoice(fullInvoice())).toBe(false)
+  })
+
+  it('does not count notes or the number, which every invoice has', () => {
+    const invoice = createBlankInvoice()
+    expect(isBlankInvoice({ ...invoice, notes: 'Thanks', number: 'INV-0042' })).toBe(true)
   })
 })

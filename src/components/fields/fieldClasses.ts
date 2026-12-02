@@ -3,15 +3,17 @@
  * subtle outline on hover and a clear focus ring. The negative margin lets the outline
  * sit outside the text, so a field lines up with plain text around it.
  *
- * On touch screens a field is at least 44 px tall. Text is at least 16 px there too: the
- * sheet's base size is 16 px on touch screens (see ClassicTemplate), and a field set in
- * smaller type adds `touch-edit:text-base` itself.
+ * Every field is at least 24 px tall, the smallest target WCAG 2.2 allows, which the
+ * sheet's small type would otherwise fall just short of. On touch screens a field is at
+ * least 44 px tall, and its text at least 16 px: the sheet's base size is 16 px on touch
+ * screens (see ClassicTemplate), and a field set in smaller type adds
+ * `touch-edit:text-base` itself.
  */
 const shared = [
   '-mx-[0.3em] w-[calc(100%+0.6em)] min-w-0 rounded-[0.25em] px-[0.3em] py-[0.1em]',
   'bg-transparent outline-none',
   'hover:ring-1 hover:ring-sheet-hover',
-  'touch-edit:min-h-touch',
+  'min-h-6 touch-edit:min-h-touch',
 ].join(' ')
 
 /** For an <input> or <textarea>. */

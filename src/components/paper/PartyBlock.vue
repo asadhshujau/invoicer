@@ -3,6 +3,7 @@ import { computed, useId } from 'vue'
 import EditableMultiline from '@/components/fields/EditableMultiline.vue'
 import EditableText from '@/components/fields/EditableText.vue'
 import { useIsPaged } from '@/composables/useSheetMode'
+import { isBlankParty } from '@/domain/lines'
 import { useInvoiceStore, type PartySide } from '@/stores/invoice'
 import LogoSlot from './LogoSlot.vue'
 
@@ -16,10 +17,7 @@ const props = withDefaults(defineProps<{ side: PartySide; withLogo?: boolean }>(
 const store = useInvoiceStore()
 const party = computed(() => store.invoice[props.side])
 const paged = useIsPaged()
-const hasContent = computed(() => {
-  const { logoAssetId, ...text } = party.value
-  return logoAssetId !== null || Object.values(text).some((value) => value.trim() !== '')
-})
+const hasContent = computed(() => !isBlankParty(party.value))
 
 const WORDING = {
   from: { heading: 'From', name: 'Your business name', owner: 'Your' },

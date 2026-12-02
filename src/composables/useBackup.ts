@@ -4,9 +4,10 @@ import { todayIso } from '@/domain/dates'
 import { dropMissingImages } from '@/domain/images'
 import type { HeldImage } from '@/stores/assets'
 import { useInvoiceStore } from '@/stores/invoice'
-import { NEW_INVOICE_UNDO_MS, useUiStore, type BackupDialog } from '@/stores/ui'
+import { useUiStore, type BackupDialog } from '@/stores/ui'
 import { prepareImage } from './useImageFile'
 import { downloadFile } from './useShare'
+import { useSwapUndo } from './useSwapUndo'
 
 const PROBLEMS: Record<BackupProblem | 'unreadable', string> = {
   tooLarge:
@@ -50,6 +51,7 @@ function pickFile(accept: string): Promise<File | null> {
 export function useBackup() {
   const store = useInvoiceStore()
   const ui = useUiStore()
+  const { offerSwapUndo } = useSwapUndo()
 
   async function downloadBackup(): Promise<void> {
     try {
@@ -108,19 +110,12 @@ export function useBackup() {
     if (file) await readBackupFile(file)
   }
 
-  function offerUndo(message: string, replaced: ReturnType<typeof store.loadExample>): void {
-    ui.offerUndo(message, () => void store.undoNewInvoice(replaced), {
-      durationMs: NEW_INVOICE_UNDO_MS,
-      onExpire: () => void store.discardPreviousInvoice(replaced),
-    })
-  }
-
   async function confirmImport(): Promise<void> {
     const pending = ui.backupDialog
     if (pending?.kind !== 'confirm') return
     ui.backupDialog = null
     const { replaced, result } = await store.importInvoice(pending.invoice, pending.images)
-    offerUndo('Backup imported', replaced)
+    offerSwapUndo('Backup imported', replaced)
     if (result !== 'ok') {
       ui.backupDialog = problem(
         'Images not saved',
@@ -132,7 +127,7 @@ export function useBackup() {
   }
 
   function loadExample(): void {
-    offerUndo('Example loaded', store.loadExample())
+    offerSwapUndo('Example loaded', store.loadExample())
   }
 
   return { downloadBackup, chooseBackup, readBackupFile, confirmImport, loadExample }
