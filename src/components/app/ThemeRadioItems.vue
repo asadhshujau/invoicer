@@ -2,7 +2,8 @@
 import { Check } from '@lucide/vue'
 import { DropdownMenuItemIndicator, DropdownMenuRadioGroup, DropdownMenuRadioItem } from 'reka-ui'
 import { useUiStore } from '@/stores/ui'
-import { isThemePreference, menuItemClass, THEME_OPTIONS } from './themeOptions'
+import { menuItemClass } from '@/components/ui/controlClasses'
+import { isThemePreference, THEME_OPTIONS } from './themeOptions'
 
 // The theme choices as radio items, for use inside a dropdown menu.
 const ui = useUiStore()

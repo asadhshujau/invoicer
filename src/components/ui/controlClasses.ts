@@ -11,3 +11,7 @@ export const inputClass = [
 /** A settings section's heading and its quiet explanation. */
 export const sectionHeadingClass = 'mb-2 text-sm font-semibold'
 export const hintClass = 'mt-2 text-sm text-fg-muted'
+
+/** An item in a dropdown menu: 44 px tall on touch screens. */
+export const menuItemClass =
+  'flex min-h-touch cursor-default items-center gap-3 rounded-[0.5rem] px-3 text-sm outline-none select-none pointer-fine:min-h-9 data-[disabled]:opacity-50 data-[highlighted]:bg-surface-muted [&_svg]:size-4'

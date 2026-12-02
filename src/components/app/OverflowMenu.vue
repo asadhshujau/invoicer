@@ -10,13 +10,13 @@ import {
   DropdownMenuTrigger,
 } from 'reka-ui'
 import IconButton from '@/components/ui/IconButton.vue'
+import { menuItemClass as itemClass } from '@/components/ui/controlClasses'
 import { useExport } from '@/composables/useExport'
 import { useIsDesktop } from '@/composables/useMediaQuery'
 import { canPrint } from '@/composables/usePrint'
 import { useInvoiceStore } from '@/stores/invoice'
 import { useUiStore } from '@/stores/ui'
 import ThemeRadioItems from './ThemeRadioItems.vue'
-import { menuItemClass as itemClass } from './themeOptions'
 
 // The top bar's menu (⋯) for less-used actions. On a phone it holds New (PLAN.md §4.1);
 // a computer has New in the toolbar. Each device has the other way to a PDF here

@@ -6,6 +6,7 @@ import { useIsPaged } from '@/composables/useSheetMode'
 import { IMAGE_MIME_TYPES } from '@/domain/images'
 import { useAssetsStore } from '@/stores/assets'
 import { useInvoiceStore, type PartySide } from '@/stores/invoice'
+import { sheetAddButtonClass, sheetButtonClass as buttonClass } from './sheetControls'
 import { useUiStore } from '@/stores/ui'
 
 // A party's logo with explicit buttons (PLAN.md §4.4): Add logo, which reads Replace
@@ -83,12 +84,6 @@ function onPaste(event: ClipboardEvent): void {
 
 const imageClass =
   'block h-auto max-h-16 w-auto max-w-[12rem] object-contain object-left @paper:max-h-[20mm] @paper:max-w-[60mm]'
-
-const buttonClass = [
-  'inline-flex min-h-touch items-center gap-1.5 rounded-control px-2 font-sans text-sm text-ink-muted transition-colors pointer-fine:min-h-8',
-  'outline-none hover:bg-sheet-field hover:text-ink focus-visible:ring-2 focus-visible:ring-sheet-focus',
-  'disabled:cursor-wait disabled:opacity-60 [&_svg]:size-4 [&_svg]:shrink-0',
-].join(' ')
 </script>
 
 <template>
@@ -132,7 +127,7 @@ const buttonClass = [
       <button
         ref="addButton"
         type="button"
-        :class="[buttonClass, !logo && 'border border-dashed border-sheet-hover px-3']"
+        :class="[buttonClass, !logo && sheetAddButtonClass]"
         :disabled="busy"
         :aria-describedby="message ? messageId : undefined"
         @click="pick"

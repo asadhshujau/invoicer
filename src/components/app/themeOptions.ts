@@ -11,7 +11,3 @@ export const THEME_OPTIONS: { value: ThemePreference; label: string; icon: typeo
 export function isThemePreference(value: unknown): value is ThemePreference {
   return THEME_OPTIONS.some((option) => option.value === value)
 }
-
-/** Shared by the menus that list the themes. */
-export const menuItemClass =
-  'flex min-h-touch cursor-default items-center gap-3 rounded-[0.5rem] px-3 text-sm outline-none select-none pointer-fine:min-h-9 data-[disabled]:opacity-50 data-[highlighted]:bg-surface-muted [&_svg]:size-4'

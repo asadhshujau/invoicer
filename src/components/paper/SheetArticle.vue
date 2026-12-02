@@ -6,6 +6,7 @@ import type { TemplateName } from '@/domain/invoice'
 import ItemsTable from './ItemsTable.vue'
 import NotesBlock from './NotesBlock.vue'
 import PaymentsBlock from './PaymentsBlock.vue'
+import SignatureBlock from './SignatureBlock.vue'
 import TotalsBlock from './TotalsBlock.vue'
 
 // The page every template shares (PLAN.md §4.10): its size, margins and type, and the
@@ -35,6 +36,7 @@ const WHOLE_SHEET: readonly PageSegment[] = [
   { kind: 'totals' },
   { kind: 'payments' },
   { kind: 'notes' },
+  { kind: 'signature' },
 ]
 const shown = computed(() => props.segments ?? WHOLE_SHEET)
 
@@ -59,7 +61,8 @@ const pageClass = 'h-(--page-height) overflow-hidden *:first:mt-0'
       />
       <TotalsBlock v-else-if="segment.kind === 'totals'" data-block="totals" class="mt-6" />
       <PaymentsBlock v-else-if="segment.kind === 'payments'" data-block="payments" class="mt-8" />
-      <NotesBlock v-else data-block="notes" class="mt-10" />
+      <NotesBlock v-else-if="segment.kind === 'notes'" data-block="notes" class="mt-10" />
+      <SignatureBlock v-else data-block="signature" class="mt-10" />
     </template>
   </article>
 </template>

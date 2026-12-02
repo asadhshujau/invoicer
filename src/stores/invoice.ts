@@ -99,6 +99,16 @@ export interface RemovedExtraCharge {
   index: number
 }
 
+/** Where an image sits: a party's logo, or the signature. */
+export type ImageSlot = PartySide | 'signature'
+
+/** An image taken out of its slot, with the signer's name for a signature. */
+export interface RemovedImage {
+  slot: ImageSlot
+  image: HeldImage
+  signerName: string
+}
+
 /** What removeLogo took out, so restoreLogo can put it back. */
 export interface RemovedLogo {
   side: PartySide
@@ -592,29 +602,64 @@ export const useInvoiceStore = defineStore('invoice', () => {
     if (!referencedAssetIds(invoice.value).includes(id)) assets.release(id)
   }
 
-  function attachLogo(side: PartySide, id: string): void {
-    const previous = invoice.value[side].logoAssetId
+  /** Where an image goes on the invoice: a party's logo, or the signature. */
+  function imageIdIn(slot: ImageSlot): string | null {
+    return slot === 'signature'
+      ? (invoice.value.signature?.assetId ?? null)
+      : invoice.value[slot].logoAssetId
+  }
+
+  /**
+   * Points a slot at a stored image. A signature keeps the signer's name it has, or takes
+   * `signerName` when it is new (an undo putting one back).
+   */
+  function attachImage(slot: ImageSlot, id: string, signerName = ''): void {
+    const previous = imageIdIn(slot)
     change((draft) => {
-      draft[side].logoAssetId = id
+      if (slot === 'signature') {
+        draft.signature = { assetId: id, signerName: draft.signature?.signerName ?? signerName }
+      } else {
+        draft[slot].logoAssetId = id
+      }
     })
     imagesChangedAt = revision.value
     if (previous !== null && previous !== id) releaseIfUnused(previous)
   }
 
-  async function storeLogo(
-    side: PartySide,
+  async function storeImage(
+    slot: ImageSlot,
     image: PreparedImage | HeldImage,
+    signerName?: string,
   ): Promise<ImageSaveResult> {
     try {
       await assets.add(image, {
         persist: canPersist.value,
-        attach: (id) => attachLogo(side, id),
+        attach: (id) => attachImage(slot, id, signerName),
       })
       return 'ok'
     } catch (error) {
-      console.error('Storing the logo failed', error)
+      console.error('Storing the image failed', error)
       return isQuotaError(error) ? 'storageFull' : 'failed'
     }
+  }
+
+  /**
+   * Takes an image out of its slot. It stays in memory for an undo and is deleted from
+   * storage once the invoice without it is saved. Removing the signature removes the
+   * signer's name with it.
+   */
+  function removeImage(slot: ImageSlot): RemovedImage | null {
+    const id = imageIdIn(slot)
+    if (id === null) return null
+    const image = assets.hold(id)
+    const signerName = invoice.value.signature?.signerName ?? ''
+    change((draft) => {
+      if (slot === 'signature') draft.signature = null
+      else draft[slot].logoAssetId = null
+    })
+    imagesChangedAt = revision.value
+    releaseIfUnused(id)
+    return image ? { slot, image, signerName } : null
   }
 
   /**
@@ -623,29 +668,43 @@ export const useInvoiceStore = defineStore('invoice', () => {
    * the invoice is left as it was.
    */
   function setLogo(side: PartySide, image: PreparedImage): Promise<ImageSaveResult> {
-    return storeLogo(side, image)
+    return storeImage(side, image)
   }
 
-  /**
-   * Removes a logo. Its image stays in memory for restoreLogo and is deleted from
-   * storage once the invoice without it is saved. Returns null when there is no logo
-   * to remove.
-   */
+  /** Removes a logo. Returns null when there is none to remove. */
   function removeLogo(side: PartySide): RemovedLogo | null {
-    const id = invoice.value[side].logoAssetId
-    if (id === null) return null
-    const image = assets.hold(id)
-    change((draft) => {
-      draft[side].logoAssetId = null
-    })
-    imagesChangedAt = revision.value
-    releaseIfUnused(id)
-    return image ? { side, image } : null
+    const removed = removeImage(side)
+    return removed && { side, image: removed.image }
   }
 
   /** Undoes removeLogo, storing the image again if it has been deleted meanwhile. */
   function restoreLogo(removed: RemovedLogo): Promise<ImageSaveResult> {
-    return storeLogo(removed.side, removed.image)
+    return storeImage(removed.side, removed.image)
+  }
+
+  /**
+   * Adds the signature, drawn or from a file, or replaces it, keeping the signer's name
+   * (PLAN.md §4.10). Same rules as a logo.
+   */
+  function setSignature(image: PreparedImage): Promise<ImageSaveResult> {
+    return storeImage('signature', image)
+  }
+
+  function removeSignature(): RemovedImage | null {
+    return removeImage('signature')
+  }
+
+  /** Undoes removeSignature: the image and the signer's name. */
+  function restoreSignature(removed: RemovedImage): Promise<ImageSaveResult> {
+    return storeImage('signature', removed.image, removed.signerName)
+  }
+
+  /** The name under the signature line. Only a signature has one. */
+  function setSignerName(signerName: string): void {
+    if (!invoice.value.signature) return
+    change((draft) => {
+      if (draft.signature) draft.signature.signerName = signerName
+    })
   }
 
   /** Swaps in another invoice, freeing the memory of images it does not show. */
@@ -760,6 +819,10 @@ export const useInvoiceStore = defineStore('invoice', () => {
     setLogo,
     removeLogo,
     restoreLogo,
+    setSignature,
+    removeSignature,
+    restoreSignature,
+    setSignerName,
     startNewInvoice,
     undoNewInvoice,
     discardPreviousInvoice,

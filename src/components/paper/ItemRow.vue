@@ -14,6 +14,7 @@ import EditableNumber from '@/components/fields/EditableNumber.vue'
 import EditableSelect from '@/components/fields/EditableSelect.vue'
 import EditableText from '@/components/fields/EditableText.vue'
 import IconButton from '@/components/ui/IconButton.vue'
+import { menuItemClass } from '@/components/ui/controlClasses'
 import { formatMoney } from '@/domain/currency'
 import { GST_TREATMENTS } from '@/domain/gst'
 import type { GstTreatment, LineItem } from '@/domain/invoice'
@@ -93,9 +94,6 @@ function onEnter(event: KeyboardEvent): void {
   event.preventDefault()
   emit('addAfter')
 }
-
-const menuItemClass =
-  'flex min-h-touch cursor-default items-center gap-3 rounded-[0.5rem] px-3 text-sm outline-none select-none pointer-fine:min-h-9 data-[disabled]:opacity-50 data-[highlighted]:bg-surface-muted [&_svg]:size-4'
 </script>
 
 <template>

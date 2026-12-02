@@ -29,6 +29,15 @@ export type PageSegment =
   | { kind: 'totals' }
   | { kind: 'payments' }
   | { kind: 'notes' }
+  | { kind: 'signature' }
+
+/** The parts other than line items, in the order they appear. */
+const BLOCK_KINDS = ['header', 'totals', 'payments', 'notes', 'signature'] as const
+type BlockKind = (typeof BLOCK_KINDS)[number]
+
+function isBlockKind(key: string): key is BlockKind {
+  return (BLOCK_KINDS as readonly string[]).includes(key)
+}
 
 export interface Pagination {
   pages: ComputedRef<PageSegment[][]>
@@ -57,7 +66,7 @@ function segmentsFor(keys: readonly string[]): PageSegment[] {
       const last = segments.at(-1)
       if (last?.kind === 'rows') segments[segments.length - 1] = { ...last, ids: [...last.ids, id] }
       else segments.push({ kind: 'rows', ids: [id] })
-    } else if (key === 'header' || key === 'totals' || key === 'payments' || key === 'notes') {
+    } else if (isBlockKind(key)) {
       segments.push({ kind: key })
     }
   }
@@ -86,6 +95,7 @@ function createPagination(): Pagination {
     { kind: 'totals' },
     { kind: 'payments' },
     { kind: 'notes' },
+    { kind: 'signature' },
   ])
 
   const pages = computed(() =>
