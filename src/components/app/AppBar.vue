@@ -8,6 +8,7 @@ import { useUiStore } from '@/stores/ui'
 import OverflowMenu from './OverflowMenu.vue'
 import PaidButton from './PaidButton.vue'
 import SaveIndicator from './SaveIndicator.vue'
+import ThemeMenu from './ThemeMenu.vue'
 
 // The slim top bar: app name and save state. On a phone, Settings and the menu; on a
 // computer, the settings panel toggle, New, Mark as paid, the menu and the primary Export PDF.
@@ -61,6 +62,9 @@ const { exportPdf } = useExport()
           <PaidButton />
         </div>
         <OverflowMenu />
+        <div class="hidden lg:block">
+          <ThemeMenu />
+        </div>
         <div class="hidden lg:block">
           <Button variant="primary" :disabled="!store.ready" @click="exportPdf">
             <Printer aria-hidden="true" />

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  accentTint,
   ACCENT_PRESETS,
   contrastRatio,
   DARK_ON_ACCENT,
@@ -48,5 +49,19 @@ describe('accent colours', () => {
   it('flags a colour too light to read on white paper', () => {
     expect(isReadableOnPaper('#3046b3')).toBe(true)
     expect(isReadableOnPaper('#ffd400')).toBe(false)
+  })
+})
+
+describe('accentTint', () => {
+  it('mixes the accent with white', () => {
+    expect(accentTint('#000000', 0)).toBe('#ffffff')
+    expect(accentTint('#000000', 1)).toBe('#000000')
+    expect(accentTint('#3046b3', 0.1)).toBe('#eaedf7')
+  })
+
+  it('stays dark enough behind ink text for every preset', () => {
+    for (const preset of ACCENT_PRESETS) {
+      expect(contrastRatio(accentTint(preset.color, 0.08), '#16181d')).toBeGreaterThan(12)
+    }
   })
 })

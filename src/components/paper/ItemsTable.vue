@@ -82,7 +82,12 @@ function removeLine(id: string): void {
     <div
       aria-hidden="true"
       data-items-head
-      class="hidden grid-cols-(--items-cols) gap-x-3 border-b-2 border-accent pb-[0.4em] @table:grid [&>span]:text-sheet-xs [&>span]:font-medium [&>span]:tracking-[0.12em] [&>span]:text-ink-muted [&>span]:uppercase"
+      :class="[
+        'hidden grid-cols-(--items-cols) gap-x-3 border-b-2 border-accent pb-[0.4em] @table:grid [&>span]:text-sheet-xs [&>span]:font-medium [&>span]:tracking-[0.12em] [&>span]:text-ink-muted [&>span]:uppercase',
+        // Modern: a band of the accent colour, its padding taken back so the columns line up.
+        'tpl-modern:-mx-[0.6em] tpl-modern:rounded-[0.3em] tpl-modern:border-b-0 tpl-modern:bg-accent tpl-modern:px-[0.6em] tpl-modern:py-[0.45em] tpl-modern:[&>span]:text-on-accent',
+        'tpl-minimal:border-b tpl-minimal:border-ink',
+      ]"
     >
       <span>Description</span>
       <span class="text-right">Qty</span>

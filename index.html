@@ -1,7 +1,7 @@
 <!doctype html>
 <html
   lang="en"
-  class="scroll-pt-[calc(4.5rem+env(safe-area-inset-top))] scroll-pb-[calc(5.5rem+env(safe-area-inset-bottom))] scheme-light lg:scroll-pb-6 dark:scheme-dark"
+  class="scroll-pt-[calc(4.5rem+env(safe-area-inset-top))] scroll-pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:scroll-pb-6"
 >
   <head>
     <meta charset="UTF-8" />
@@ -13,7 +13,9 @@
       name="description"
       content="Make invoices on your phone or computer. Your data stays in this browser."
     />
-    <meta name="theme-color" content="#f3f4f6" />
+    <!-- The browser's bar matches the canvas; useTheme follows a chosen theme. -->
+    <meta name="theme-color" content="#f3f4f6" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0e0f12" media="(prefers-color-scheme: dark)" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <title>Invoicer</title>
   </head>

@@ -2,9 +2,9 @@
 import { computed } from 'vue'
 import { usePageStyle } from '@/composables/usePageStyle'
 import { usePagination } from '@/composables/usePagination'
+import { useSheetColors } from '@/composables/useSheetColors'
 import { provideSheetMode } from '@/composables/useSheetMode'
-import { useInvoiceStore } from '@/stores/invoice'
-import ClassicTemplate from './templates/ClassicTemplate.vue'
+import TemplateSheet from './TemplateSheet.vue'
 
 // The paged view (PLAN.md §5.5): the invoice as real pages, read-only, at true size.
 // Preview, the PDF file and the print view all draw this, from the one page plan.
@@ -12,13 +12,10 @@ import ClassicTemplate from './templates/ClassicTemplate.vue'
 withDefaults(defineProps<{ framed?: boolean }>(), { framed: false })
 
 provideSheetMode('paged')
-const store = useInvoiceStore()
 const { pages } = usePagination()
 const pageStyle = usePageStyle()
-const style = computed(() => ({
-  ...pageStyle.value,
-  '--accent': store.invoice.appearance.accent,
-}))
+const colors = useSheetColors()
+const style = computed(() => ({ ...pageStyle.value, ...colors.value }))
 </script>
 
 <template>
@@ -35,7 +32,7 @@ const style = computed(() => ({
       data-sheet="paged"
       data-page
     >
-      <ClassicTemplate :segments="segments" page />
+      <TemplateSheet :segments="segments" page />
     </div>
   </div>
 </template>

@@ -70,3 +70,14 @@ export const MIN_ACCENT_CONTRAST = 3
 export function isReadableOnPaper(accent: string): boolean {
   return contrastRatio(accent, '#ffffff') >= MIN_ACCENT_CONTRAST
 }
+
+/**
+ * The accent mixed with white, `amount` of the way to the accent (0 to 1): a pale tint
+ * for panels behind text. A plain #rrggbb, so the PDF capture needs no colour mixing.
+ */
+export function accentTint(accent: string, amount: number): string {
+  const mix = (channel: number) => Math.round(255 + (channel - 255) * amount)
+  return `#${channels(accent)
+    .map((channel) => mix(channel).toString(16).padStart(2, '0'))
+    .join('')}`
+}

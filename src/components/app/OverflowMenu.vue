@@ -3,8 +3,10 @@ import { Ellipsis, FileDown, FilePlus, Printer } from '@lucide/vue'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuPortal,
   DropdownMenuRoot,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from 'reka-ui'
 import IconButton from '@/components/ui/IconButton.vue'
@@ -13,19 +15,18 @@ import { useIsDesktop } from '@/composables/useMediaQuery'
 import { canPrint } from '@/composables/usePrint'
 import { useInvoiceStore } from '@/stores/invoice'
 import { useUiStore } from '@/stores/ui'
+import ThemeRadioItems from './ThemeRadioItems.vue'
+import { menuItemClass as itemClass } from './themeOptions'
 
 // The top bar's menu (⋯) for less-used actions. On a phone it holds New (PLAN.md §4.1);
 // a computer has New in the toolbar. Each device has the other way to a PDF here
 // (PLAN.md §4.7): Download PDF file on a computer, Print on a phone where the browser can.
-// Backup, example data and shortcuts join it in later phases.
+// On a phone it also has the theme, which a computer has in its toolbar.
 const store = useInvoiceStore()
 const ui = useUiStore()
 const isDesktop = useIsDesktop()
 const { savePdfFile, openPrintView } = useExport()
 const printable = canPrint()
-
-const itemClass =
-  'flex min-h-touch cursor-default items-center gap-3 rounded-[0.5rem] px-3 text-sm outline-none select-none pointer-fine:min-h-9 data-[disabled]:opacity-50 data-[highlighted]:bg-surface-muted [&_svg]:size-4'
 </script>
 
 <template>
@@ -63,6 +64,13 @@ const itemClass =
         >
           <Printer aria-hidden="true" /> Print
         </DropdownMenuItem>
+        <template v-if="!isDesktop">
+          <DropdownMenuSeparator class="my-1 h-px bg-border" />
+          <DropdownMenuLabel class="px-3 pt-1 pb-1 text-xs font-medium text-fg-muted">
+            Theme
+          </DropdownMenuLabel>
+          <ThemeRadioItems />
+        </template>
       </DropdownMenuContent>
     </DropdownMenuPortal>
   </DropdownMenuRoot>

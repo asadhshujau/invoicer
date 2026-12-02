@@ -2,6 +2,9 @@ import { defineStore } from 'pinia'
 import { ref, shallowRef } from 'vue'
 import type { ChecklistField } from '@/domain/checklist'
 import { getMeta, setMeta } from '@/storage/meta'
+import { readThemePreference, writeThemePreference, type ThemePreference } from '@/storage/prefs'
+
+export type { ThemePreference }
 
 /**
  * Interface state that is not part of the invoice: which panels are open, the phone's
@@ -52,6 +55,8 @@ export const useUiStore = defineStore('ui', () => {
   const printDialog = ref<'hint' | 'blocked' | null>(null)
   /** Whether the one-time "Save as PDF" hint has been shown (PLAN.md §4.7). */
   const printHintSeen = ref(false)
+  /** Light, dark, or following the system (PLAN.md §4.10). Read before the app shows. */
+  const theme = ref<ThemePreference>(readThemePreference())
   const toast = shallowRef<UndoToast | null>(null)
   let nextToastId = 1
 
@@ -95,6 +100,12 @@ export const useUiStore = defineStore('ui', () => {
     end(offer)
   }
 
+  /** Chooses the theme. If it cannot be stored, it still applies for this visit. */
+  function setTheme(next: ThemePreference): void {
+    theme.value = next
+    writeThemePreference(next)
+  }
+
   /** Reads whether the print hint was seen. Without storage, it counts as not seen. */
   async function loadPrintHint(): Promise<void> {
     try {
@@ -125,6 +136,8 @@ export const useUiStore = defineStore('ui', () => {
     fieldToFocus,
     settingsPanelOpen,
     newInvoiceDialogOpen,
+    theme,
+    setTheme,
     toast,
     offerUndo,
     undo,

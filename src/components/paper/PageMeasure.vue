@@ -2,20 +2,17 @@
 import { computed, onBeforeUnmount, onMounted, useTemplateRef } from 'vue'
 import { usePageStyle } from '@/composables/usePageStyle'
 import { usePagination } from '@/composables/usePagination'
+import { useSheetColors } from '@/composables/useSheetColors'
 import { provideSheetMode } from '@/composables/useSheetMode'
-import { useInvoiceStore } from '@/stores/invoice'
-import ClassicTemplate from './templates/ClassicTemplate.vue'
+import TemplateSheet from './TemplateSheet.vue'
 
 // The whole sheet in one paged column, out of sight, for usePagination to measure.
 // Laid out at true page width (visibility: hidden still lays out), never shown.
 provideSheetMode('paged')
-const store = useInvoiceStore()
 const pagination = usePagination()
 const pageStyle = usePageStyle()
-const style = computed(() => ({
-  ...pageStyle.value,
-  '--accent': store.invoice.appearance.accent,
-}))
+const colors = useSheetColors()
+const style = computed(() => ({ ...pageStyle.value, ...colors.value }))
 
 const root = useTemplateRef<HTMLElement>('root')
 let detach: (() => void) | null = null
@@ -34,7 +31,7 @@ onBeforeUnmount(() => detach?.())
     inert
   >
     <div class="@container w-(--page-width)" data-sheet="paged">
-      <ClassicTemplate :segments="pagination.allSegments.value" />
+      <TemplateSheet :segments="pagination.allSegments.value" />
     </div>
   </div>
 </template>

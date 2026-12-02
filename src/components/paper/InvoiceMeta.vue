@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useId } from 'vue'
+import { computed, useId } from 'vue'
 import EditableDate from '@/components/fields/EditableDate.vue'
 import EditableSelect from '@/components/fields/EditableSelect.vue'
 import EditableText from '@/components/fields/EditableText.vue'
@@ -9,7 +9,9 @@ import { useIsPaged } from '@/composables/useSheetMode'
 import { useInvoiceStore } from '@/stores/invoice'
 
 // The document title and the invoice's own details: number, dates, terms, reference.
-// In the paged view a detail that is empty is left out with its label.
+// In the paged view a detail that is empty is left out with its label. In a wide sheet
+// it lines up on the right, or on the left with `align="start"` (the Minimal template).
+const props = withDefaults(defineProps<{ align?: 'start' | 'end' }>(), { align: 'end' })
 const store = useInvoiceStore()
 const paged = useIsPaged()
 /** Whether a detail's row is shown: always while editing, when filled in on the page. */
@@ -29,18 +31,27 @@ const ids = {
 }
 
 const labelClass = 'text-sheet-sm text-ink-muted'
+const end = computed(() => props.align === 'end')
 // text-align-last reaches inside the select, which ignores text-align.
-const valueClass = '@table:justify-end @table:text-right @table:[text-align-last:right]'
+const valueClass = computed(() =>
+  end.value ? '@table:justify-end @table:text-right @table:[text-align-last:right]' : '',
+)
 </script>
 
 <template>
-  <section aria-label="Invoice details" class="flex flex-col gap-3 @table:items-end">
+  <section
+    aria-label="Invoice details"
+    :class="['flex flex-col gap-3', end ? '@table:items-end' : '@table:items-start']"
+  >
     <EditableText
       :model-value="store.invoice.title"
       label="Document title"
       placeholder="Title"
       autocapitalize="characters"
-      class="text-sheet-title leading-tight font-semibold tracking-wide text-accent @table:text-right"
+      :class="[
+        'text-sheet-title leading-tight font-semibold tracking-wide text-accent tpl-minimal:text-sheet-lg tpl-minimal:font-medium tpl-minimal:tracking-[0.25em] tpl-minimal:text-ink',
+        end && '@table:text-right',
+      ]"
       @update:model-value="store.updateDetails({ title: $event })"
     />
 

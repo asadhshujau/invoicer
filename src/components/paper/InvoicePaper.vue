@@ -1,19 +1,17 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { useSheetColors } from '@/composables/useSheetColors'
 import { provideSheetMode } from '@/composables/useSheetMode'
-import { useInvoiceStore } from '@/stores/invoice'
-import ClassicTemplate from './templates/ClassicTemplate.vue'
+import TemplateSheet from './TemplateSheet.vue'
 
 // The editing view of the sheet (PLAN.md §5.5). This element is the size container the
 // sheet's layout queries, so the layout follows the sheet's width, never the screen's.
-// The brand colour reaches the sheet only through --accent.
+// The brand colour reaches the sheet only through --accent (useSheetColors).
 provideSheetMode('edit')
-const store = useInvoiceStore()
-const style = computed(() => ({ '--accent': store.invoice.appearance.accent }))
+const style = useSheetColors()
 </script>
 
 <template>
   <div class="@container w-full" :style="style" data-sheet="edit" data-testid="sheet">
-    <ClassicTemplate />
+    <TemplateSheet />
   </div>
 </template>

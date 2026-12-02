@@ -6,6 +6,7 @@ import type { PageSize } from '@/domain/invoice'
 import { PAGE_SIZES } from '@/domain/page'
 import { useInvoiceStore } from '@/stores/invoice'
 import GstChecklist from './GstChecklist.vue'
+import AppearanceSettings from './settings/AppearanceSettings.vue'
 import CurrencySettings from './settings/CurrencySettings.vue'
 import DiscountSettings from './settings/DiscountSettings.vue'
 import ExtraChargesSettings from './settings/ExtraChargesSettings.vue'
@@ -48,5 +49,6 @@ const pageSizeId = useId()
     </section>
 
     <GstChecklist />
+    <AppearanceSettings />
   </div>
 </template>

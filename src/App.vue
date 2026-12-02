@@ -20,6 +20,7 @@ import { usePageStyle } from '@/composables/usePageStyle'
 import { providePagination } from '@/composables/usePagination'
 import { usePrintSetup } from '@/composables/usePrint'
 import { useKeepFieldAboveKeyboard } from '@/composables/useSoftKeyboard'
+import { useTheme } from '@/composables/useTheme'
 import { useInvoiceStore } from '@/stores/invoice'
 import { useUiStore } from '@/stores/ui'
 
@@ -27,6 +28,7 @@ import { useUiStore } from '@/stores/ui'
 // flash of empty fields.
 const store = useInvoiceStore()
 const ui = useUiStore()
+useTheme()
 void store.load()
 void ui.loadPrintHint()
 useAutosave()

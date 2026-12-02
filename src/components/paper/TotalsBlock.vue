@@ -18,7 +18,12 @@ const equivalent = computed(() => equivalentSummary(store.invoice, store.totals)
 const ROW_CLASSES = {
   amount: 'text-ink-muted',
   deduction: 'text-ink-muted',
-  total: 'mt-[0.4em] border-t-2 border-accent pt-[0.5em] text-sheet-lg font-semibold',
+  total: [
+    'mt-[0.4em] border-t-2 border-accent pt-[0.5em] text-sheet-lg font-semibold',
+    // Modern: a band of the accent colour, its padding taken back so the figures line up.
+    'tpl-modern:-mx-[0.6em] tpl-modern:rounded-[0.3em] tpl-modern:border-t-0 tpl-modern:bg-accent tpl-modern:px-[0.6em] tpl-modern:py-[0.4em] tpl-modern:text-on-accent',
+    'tpl-minimal:border-t tpl-minimal:border-ink tpl-minimal:[&>dd]:text-accent',
+  ].join(' '),
   balance: 'font-semibold',
 } as const
 </script>

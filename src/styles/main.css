@@ -1,7 +1,11 @@
 @import 'tailwindcss';
 
-/* Dark mode is a class on <html>, so it can follow the system or a manual choice. */
-@custom-variant dark (&:where(.dark, .dark *));
+/*
+ * Templates (PLAN.md §4.10) share their blocks; a block's touches for one template use
+ * these variants, from the data-template attribute on the sheet.
+ */
+@custom-variant tpl-modern (&:where([data-template='modern'], [data-template='modern'] *));
+@custom-variant tpl-minimal (&:where([data-template='minimal'], [data-template='minimal'] *));
 
 /*
  * Touch sizing for the sheet's editing view only (bigger type and targets on a touch
@@ -19,28 +23,29 @@
 /*
  * Design tokens. Use these instead of one-off colours, radii or shadows.
  *
- * App chrome tokens (canvas, surface, fg, primary…) change in dark mode.
- * Sheet tokens (paper, ink, rule) never do: the sheet and the PDF are always light.
+ * App chrome tokens (canvas, surface, fg, primary…) are light-dark() pairs, so they follow
+ * the colour scheme (see the base layer below). Sheet tokens (paper, ink, rule) are
+ * single values: the sheet and the PDF are always light.
  */
 @theme {
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
   --font-serif: 'Source Serif 4 Variable', ui-serif, Georgia, serif;
 
-  /* App chrome, light */
-  --color-canvas: oklch(0.965 0.003 265);
-  --color-surface: oklch(1 0 0);
-  --color-surface-muted: oklch(0.975 0.002 265);
-  --color-border: oklch(0.91 0.004 265);
-  --color-border-strong: oklch(0.8 0.006 265);
-  --color-fg: oklch(0.21 0.01 265);
-  --color-fg-muted: oklch(0.47 0.012 265);
-  --color-primary: oklch(0.45 0.17 264);
-  --color-primary-hover: oklch(0.4 0.17 264);
-  --color-on-primary: oklch(1 0 0);
-  --color-focus: oklch(0.55 0.19 264);
-  --color-danger: oklch(0.52 0.2 27);
-  --color-success: oklch(0.5 0.12 155);
-  --color-warning: oklch(0.52 0.12 70);
+  /* App chrome: light, dark */
+  --color-canvas: light-dark(oklch(0.965 0.003 265), oklch(0.17 0.006 265));
+  --color-surface: light-dark(oklch(1 0 0), oklch(0.21 0.007 265));
+  --color-surface-muted: light-dark(oklch(0.975 0.002 265), oklch(0.24 0.008 265));
+  --color-border: light-dark(oklch(0.91 0.004 265), oklch(0.3 0.008 265));
+  --color-border-strong: light-dark(oklch(0.8 0.006 265), oklch(0.4 0.01 265));
+  --color-fg: light-dark(oklch(0.21 0.01 265), oklch(0.96 0.003 265));
+  --color-fg-muted: light-dark(oklch(0.47 0.012 265), oklch(0.73 0.01 265));
+  --color-primary: light-dark(oklch(0.45 0.17 264), oklch(0.74 0.12 264));
+  --color-primary-hover: light-dark(oklch(0.4 0.17 264), oklch(0.8 0.1 264));
+  --color-on-primary: light-dark(oklch(1 0 0), oklch(0.17 0.02 265));
+  --color-focus: light-dark(oklch(0.55 0.19 264), oklch(0.74 0.12 264));
+  --color-danger: light-dark(oklch(0.52 0.2 27), oklch(0.72 0.16 25));
+  --color-success: light-dark(oklch(0.5 0.12 155), oklch(0.76 0.13 155));
+  --color-warning: light-dark(oklch(0.52 0.12 70), oklch(0.8 0.12 75));
 
   /* The sheet: always light */
   --color-paper: oklch(1 0 0);
@@ -81,10 +86,16 @@
   --radius-card: 0.875rem;
   --radius-sheet: 0.25rem;
 
-  --shadow-sheet: 0 1px 2px oklch(0.2 0.02 265 / 0.06), 0 12px 32px -8px oklch(0.2 0.02 265 / 0.16);
-  --shadow-bar: 0 -1px 0 oklch(0.2 0.02 265 / 0.06), 0 -8px 24px -12px oklch(0.2 0.02 265 / 0.12);
+  /* Shadows keep their shape in dark mode and only darken. */
+  --shadow-sheet:
+    0 1px 2px light-dark(oklch(0.2 0.02 265 / 0.06), oklch(0 0 0 / 0.4)),
+    0 12px 32px -8px light-dark(oklch(0.2 0.02 265 / 0.16), oklch(0 0 0 / 0.6));
+  --shadow-bar:
+    0 -1px 0 light-dark(oklch(0.2 0.02 265 / 0.06), oklch(0 0 0 / 0.4)),
+    0 -8px 24px -12px light-dark(oklch(0.2 0.02 265 / 0.12), oklch(0 0 0 / 0.5));
   --shadow-pop:
-    0 4px 12px -2px oklch(0.2 0.02 265 / 0.12), 0 16px 40px -8px oklch(0.2 0.02 265 / 0.2);
+    0 4px 12px -2px light-dark(oklch(0.2 0.02 265 / 0.12), oklch(0 0 0 / 0.4)),
+    0 16px 40px -8px light-dark(oklch(0.2 0.02 265 / 0.2), oklch(0 0 0 / 0.6));
 
   --default-transition-duration: 180ms;
 
@@ -142,27 +153,27 @@
 @theme inline {
   --color-accent: var(--accent);
   --color-on-accent: var(--on-accent);
+  --color-accent-tint: var(--accent-tint);
 }
 
-@layer theme {
-  .dark {
-    --color-canvas: oklch(0.17 0.006 265);
-    --color-surface: oklch(0.21 0.007 265);
-    --color-surface-muted: oklch(0.24 0.008 265);
-    --color-border: oklch(0.3 0.008 265);
-    --color-border-strong: oklch(0.4 0.01 265);
-    --color-fg: oklch(0.96 0.003 265);
-    --color-fg-muted: oklch(0.73 0.01 265);
-    --color-primary: oklch(0.74 0.12 264);
-    --color-primary-hover: oklch(0.8 0.1 264);
-    --color-on-primary: oklch(0.17 0.02 265);
-    --color-focus: oklch(0.74 0.12 264);
-    --color-danger: oklch(0.72 0.16 25);
-    --color-success: oklch(0.76 0.13 155);
-    --color-warning: oklch(0.8 0.12 75);
-
-    --shadow-sheet: 0 1px 2px oklch(0 0 0 / 0.4), 0 16px 40px -8px oklch(0 0 0 / 0.6);
-    --shadow-bar: 0 -1px 0 oklch(0 0 0 / 0.4), 0 -8px 24px -12px oklch(0 0 0 / 0.5);
-    --shadow-pop: 0 4px 12px -2px oklch(0 0 0 / 0.4), 0 16px 40px -8px oklch(0 0 0 / 0.6);
+/*
+ * Dark mode (PLAN.md §4.10) follows the system unless a theme was chosen, which sets
+ * data-theme on <html> (useTheme). Following the system needs no script, so the page
+ * never flashes the wrong colours while it loads. The sheet and the print view are
+ * always light, native controls on them included.
+ */
+@layer base {
+  :root {
+    color-scheme: light dark;
+  }
+  :root[data-theme='light'] {
+    color-scheme: light;
+  }
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+  }
+  [data-sheet],
+  [data-print-root] {
+    color-scheme: light;
   }
 }
