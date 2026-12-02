@@ -1,11 +1,13 @@
 # Invoicer — Implementation Plan
 
 **Status:** Approved 2026-12-02. Implementation starts at Phase 0.
-**Last updated:** 2026-12-02 (revision 9)
+**Last updated:** 2026-12-02 (revision 10)
 **Repository:** `git@github.com:asadhshujau/invoicer.git`
 **Site:** `https://invoicer.shujau.dev` (GitHub Pages, DNS on Cloudflare)
 
 A beautiful, local-first invoice maker. No login, no server. The invoice sheet on screen is the editor and is also exactly what gets exported to PDF.
+
+Revision 10 changes: the invoice discount (D3) is built in Phase 8; it had no phase before (§7, §8).
 
 Revision 9 changes: Phase 3 records how the editor behaves on a phone: Settings sits in the bottom bar until the export and payment actions arrive, the bar steps aside while the on-screen keyboard is up, and row actions live in a row menu (§4.1, §4.3). The sheet's layout steps are named (§5.5), the editor keeps typed values within `LIMITS` (§5.2), and the Lucide package is `@lucide/vue` (§3).
 
@@ -562,7 +564,7 @@ Each phase ends with typecheck, lint and tests passing, a check in a real browse
 | 5 | PDF export | Paged view and pagination, phone Preview, PDF file with Save to phone and Share, print view for computers, filename, page size, one-time hint | Tests confirm one page for a short invoice and clean breaks for a 40-line one, with no edit controls, in both the PDF file and the print view. **Checked by hand in Chrome on an Android phone**, in the browser and from the installed app: the PDF saves to Downloads, opens correctly, and can be attached or shared in WhatsApp, Viber and Telegram. Then desktop Chrome, Safari, Firefox |
 | 6 | Payments + Paid | Payments block, amount paid, balance due, Mark as paid / unpaid, PAID stamp | Partial and full payment flows behave as in §4.6; stamp appears in the PDF only when settled |
 | 7 | New invoice | Confirm dialog, keep-details logic, auto-numbering, undo | Both checkbox states behave as in §4.8; undo restores everything including images |
-| 8 | Extras | Settings panel polish, GST checklist, service charge, charges without GST, MVR equivalent, accent colour, Modern and Minimal templates, dark mode, signature, backup export/import, payment-terms presets, example data | Each works end to end; backup round-trips an invoice with images |
+| 8 | Extras | Settings panel polish, GST checklist, discount (percentage or fixed, D3), service charge, charges without GST, MVR equivalent, accent colour, Modern and Minimal templates, dark mode, signature, backup export/import, payment-terms presets, example data | Each works end to end; backup round-trips an invoice with images |
 | 9 | Reorder + polish | Drag-and-drop rows, keyboard shortcuts, accessibility pass, motion, empty and error states, multi-tab handling, cross-browser print pass, full pass on an Android phone | Rows reorder by touch, mouse and keyboard; accessibility scan shows no serious issues |
 | 10 | Offline + deploy | Service worker, manifest, icons, update toast, GitHub Actions workflow, production check on `invoicer.shujau.dev` | App loads and works with the network off; install works; the workflow deploys; acceptance checklist in §8 fully ticked |
 
@@ -580,7 +582,7 @@ Each phase ends with typecheck, lint and tests passing, a check in a real browse
 - [ ] Every field on the sheet is editable in place and saved automatically.
 - [ ] Line items can be added, duplicated, deleted, and reordered by drag, touch and keyboard; totals are always correct.
 - [ ] Currency switches between MVR and USD.
-- [ ] GST: 8% (default), No GST, 17% and custom all work; zero-rated and exempt lines are excluded from GST and shown separately; service charge, the GST-on-service-charge switch and no-GST charges compute as in §4.5.
+- [ ] GST: 8% (default), No GST, 17% and custom all work; zero-rated and exempt lines are excluded from GST and shown separately; discount, service charge, the GST-on-service-charge switch and no-GST charges compute as in §4.5.
 - [ ] Any invoice can be exported, whatever GST details are filled in or left empty.
 - [ ] Both parties have a TIN field, and the GST checklist reflects what is not filled in.
 - [ ] Both parties can Add, Replace and Remove a logo with explicit buttons.
