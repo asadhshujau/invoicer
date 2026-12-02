@@ -13,7 +13,7 @@ npm run typecheck   # vue-tsc
 npm run lint        # eslint
 npm run format      # prettier
 npm run test        # vitest
-npm run e2e         # playwright
+npm run e2e         # playwright (E2E_FIREFOX=1 adds Firefox where Playwright's build starts)
 ```
 
 (Phase 0 creates these scripts. Keep this list accurate if any change.)
