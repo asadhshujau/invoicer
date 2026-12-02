@@ -1,11 +1,13 @@
 # Invoicer — Implementation Plan
 
 **Status:** Approved 2026-12-02. Implementation starts at Phase 0.
-**Last updated:** 2026-12-02 (revision 7)
+**Last updated:** 2026-12-02 (revision 8)
 **Repository:** `git@github.com:asadhshujau/invoicer.git`
 **Site:** `https://invoicer.shujau.dev` (GitHub Pages, DNS on Cloudflare)
 
 A beautiful, local-first invoice maker. No login, no server. The invoice sheet on screen is the editor and is also exactly what gets exported to PDF.
+
+Revision 8 changes: Phase 2 records how startup treats a damaged record, one from a newer version, and storage that cannot be used; that a first visit stores nothing until the first change; and that writes are validated (§5.3).
 
 Revision 7 changes: Phase 1 records the money rules it settled: non-negative amounts and limits, the Zero-rated and Exempt row values, overpayment, and numbering without trailing digits (§5.2).
 
@@ -440,11 +442,17 @@ localStorage: `invoicer:theme` only.
 
 Behaviour:
 
-- **Startup:** read `currentInvoiceId` → load → validate → migrate if needed → show. If nothing is stored, start a blank invoice. The sheet renders only after this completes, behind a brief skeleton, so there is never a flash of empty fields.
-- **Autosave:** every change is saved after a ~400 ms pause, and immediately when the tab is hidden or closed. The save indicator reflects the state.
+- **Startup:** read `currentInvoiceId` → load → migrate if needed → validate → show. If nothing is stored, start a blank invoice; it is stored with the first change, not before. The sheet renders only after this completes, behind a brief skeleton, so there is never a flash of empty fields.
+- **A stored invoice that cannot be read** is never deleted or overwritten, and the app says so in plain words:
+  - *Damaged* (fails validation): it stays where it is, a blank invoice is started under a new id, and saving carries on with that one.
+  - *From a newer version of the app*: it stays untouched and nothing is saved until the page is reloaded, so an older copy of the app cannot damage it.
+- **Storage unavailable** (IndexedDB missing, refused, or not open within 5 seconds): the app works in memory and shows a non-blocking notice that changes will not be kept.
+- **Autosave:** every change is saved after a ~400 ms pause, and immediately when the tab is hidden or closed. Saves never overlap. The save indicator reflects the state; a failed save (for example, the device is out of space) is reported and retried with the next change.
+- **Writes are validated** with the same schema as reads, so nothing is stored that could not be read back.
+- **Persistent storage** is requested after the first successful save, not on load, because Firefox may ask the person.
 - **Images:** stored as Blobs, shown through object URLs that are released when no longer used. Replacing or removing an image deletes the old Blob.
 - **New invoice:** the previous record and its unused images are deleted once the undo window closes.
-- **Schema changes:** every stored record carries `schemaVersion`. Each change adds a migration step and a test with a fixture of the old shape.
+- **Schema changes:** every stored record carries `schemaVersion`. Each change adds a migration step (`domain/migrations.ts`) and a test with a fixture of the old shape. `domain/fixtures/invoice-v1.ts` is a frozen version-1 record and is never edited.
 - **Backup file:** `{ app: 'invoicer', schemaVersion, invoice, assets: [{ id, mime, dataUrl }] }`, validated on import and run through the same migrations.
 
 ### 5.4 Ready for multiple invoices later
@@ -502,7 +510,8 @@ src/
   domain/         invoice.ts  money.ts  currency.ts  gst.ts  totals.ts  payments.ts
                   numbering.ts  dates.ts  defaults.ts  checklist.ts
                   schema.ts  migrations.ts  example.ts  ids.ts  test-fixtures.ts
-  storage/        db.ts  invoiceRepository.ts  assetRepository.ts  prefs.ts  backup.ts
+                  fixtures/       frozen records of each stored schema version
+  storage/        db.ts  meta.ts  invoiceRepository.ts  assetRepository.ts  prefs.ts  backup.ts
   stores/         invoice.ts  assets.ts  ui.ts
   composables/    useAutosave.ts  usePagination.ts  usePdfFile.ts  useShare.ts  usePrint.ts
                   useTheme.ts  useUndo.ts  useShortcuts.ts  useSortableRows.ts  useAppUpdate.ts

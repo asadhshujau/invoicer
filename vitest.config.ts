@@ -24,6 +24,9 @@ export default mergeConfig(
             environment: 'jsdom',
             include: ['src/**/*.test.ts'],
             exclude: ['src/domain/**'],
+            // An in-memory IndexedDB; tests that touch storage start a fresh one each time.
+            setupFiles: ['fake-indexeddb/auto'],
+            unstubGlobals: true,
           },
         },
       ],
