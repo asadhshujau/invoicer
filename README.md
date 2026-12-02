@@ -4,7 +4,7 @@ A local-first, mobile-first invoice maker. No login, no server: everything stays
 
 The invoice sheet on screen is the editor, and it is exactly what gets exported to PDF. On a phone the app saves a PDF file itself; on a computer it uses the print view.
 
-Live at **https://invoicer.shujau.dev** (once deployed).
+Live at **https://invoicer.shujau.dev**.
 
 ## Getting started
 

@@ -1,11 +1,13 @@
 # Invoicer — Implementation Plan
 
-**Status:** Approved 2026-12-02. Implementation starts at Phase 0.
-**Last updated:** 2026-12-03 (revision 22)
+**Status:** v1 released 2026-12-03 at `https://invoicer.shujau.dev`.
+**Last updated:** 2026-12-03 (revision 23)
 **Repository:** `git@github.com:asadhshujau/invoicer.git`
 **Site:** `https://invoicer.shujau.dev` (GitHub Pages, DNS on Cloudflare)
 
 A beautiful, local-first invoice maker. No login, no server. The invoice sheet on screen is the editor and is also exactly what gets exported to PDF.
+
+Revision 23 changes: v1 is released. You confirmed on 2026-12-03 that everything checks out on the live site, on an Android phone (the installed app included) and in desktop Safari, Firefox and Edge, so Phase 10 is done and the acceptance checklist is fully ticked (§7, §8, §10). What remains is seeing the update toast after the next release (§10).
 
 Revision 22 changes: Phase 10 built. How the update toast behaves: Update now saves first, and only the tab that asked reloads; other open tabs are told and offered Reload; the update waits if the invoice cannot be saved; no update checks run while the app is open (§4.9). The manifest, the icons and how they are made, what is precached, and the release workflow, which replaces the hand-run test build (§3, §5.6, §5.7). The acceptance checklist is ticked where it has been shown; what is left needs the release and a phone (§8, §10).
 
@@ -563,7 +565,7 @@ Print view (computers, and "Print" on a phone where supported):
 **Custom domain `invoicer.shujau.dev` — yes, this works.** One-time setup that only you can do, needed before Phase 10:
 
 1. *Done 2026-12-02.* **Cloudflare DNS:** add a `CNAME` record, name `invoicer`, target `asadhshujau.github.io`, proxy status **DNS only** (grey cloud). Keeping the proxy off lets GitHub issue the HTTPS certificate.
-2. *At the Phase 10 release, not before (the source is already GitHub Actions).* **GitHub → repository → Settings → Pages:** set Source to **GitHub Actions**, enter `invoicer.shujau.dev` as the custom domain, and tick **Enforce HTTPS** once the certificate is ready (it can take up to an hour). `.dev` addresses only work over HTTPS.
+2. *Done 2026-12-03, at the Phase 10 release.* **GitHub → repository → Settings → Pages:** set Source to **GitHub Actions**, enter `invoicer.shujau.dev` as the custom domain, and tick **Enforce HTTPS** once the certificate is ready (it can take up to an hour). `.dev` addresses only work over HTTPS.
 3. *Done 2026-12-02.* Verify `shujau.dev` under your profile's GitHub → Settings → Pages → Verified domains (not the repository's Custom domain box, which would serve the site there), so nobody else can claim a subdomain of it.
 
 No `CNAME` file is needed in the repository when deploying through GitHub Actions.
@@ -640,7 +642,7 @@ Each phase ends with typecheck, lint and tests passing, a check in a real browse
 | 7 | New invoice | Confirm dialog, keep-details and keep-client logic, auto-numbering, undo | Every checkbox combination behaves as in §4.8; undo restores everything including images |
 | 8 | Extras | Settings panel polish, GST checklist, discount (percentage or fixed, D3), service charge, charges without GST, MVR equivalent, accent colour, Modern and Minimal templates, dark mode, signature, backup export/import, payment-terms presets, example data | Each works end to end; backup round-trips an invoice with images (*done 2026-12-03*, in Chrome at phone and desktop size, and **checked by hand on an Android phone**: drawing a signature with a finger, the custom colour picker, and importing a backup from Downloads) |
 | 9 | Reorder + polish | Drag-and-drop rows, keyboard shortcuts, accessibility pass, motion, empty and error states, multi-tab handling, cross-browser print pass, full pass on an Android phone | Rows reorder by touch, mouse and keyboard; accessibility scan shows no serious issues (*done 2026-12-03*: checked in Chrome at phone, tablet and desktop size, in WebKit for print and reordering, and by the axe scan, which finds nothing serious; and **checked by hand on an Android phone**, from the test build: dragging a line by its grip, Move up / Move down, two tabs open on the invoice, the blank-invoice note, Save PDF and Share, and TalkBack reading out a moved line) |
-| 10 | Offline + deploy | Service worker, manifest, icons, update toast, GitHub Actions workflow, production check on `invoicer.shujau.dev` | App loads and works with the network off; install works, and from the installed app on an Android phone a PDF saves, opens and shares as in Phase 5; the workflow deploys; acceptance checklist in §8 fully ticked (*built 2026-12-03*: offline loading, editing and PDF export, and the update toast, checked by test in Chrome at phone and desktop size; Chrome reports the app installable. Waiting for the release: the push to `main`, the custom domain, and the checks on the live site and an Android phone in §10) |
+| 10 | Offline + deploy | Service worker, manifest, icons, update toast, GitHub Actions workflow, production check on `invoicer.shujau.dev` | App loads and works with the network off; install works, and from the installed app on an Android phone a PDF saves, opens and shares as in Phase 5; the workflow deploys; acceptance checklist in §8 fully ticked (*built 2026-12-03*: offline loading, editing and PDF export, and the update toast, checked by test in Chrome at phone and desktop size; Chrome reports the app installable. *Done 2026-12-03*: released by the workflow; custom domain and HTTPS set; **checked by hand on an Android phone** on the live site, installed app included, and in desktop Safari, Firefox and Edge) |
 
 **Two things to prove first in Phase 5, before building the rest of it:**
 
@@ -662,15 +664,15 @@ Each phase ends with typecheck, lint and tests passing, a check in a real browse
 - [x] Both parties have a TIN field, and the GST checklist reflects what is not filled in.
 - [x] The seller can Add, Replace and Remove a logo with explicit buttons; the client has no logo.
 - [x] Partial payments reduce the balance due; settling the invoice shows the PAID stamp on screen and in the PDF.
-- [ ] On a phone, Save PDF puts a PDF file in Downloads in one step, with no print screen; it matches the Preview, is sharp when zoomed and printed, and can be attached or shared in WhatsApp, Viber and Telegram. *(Saved, opened and shared from Chrome in Phase 5; to confirm on the phone: the same from the installed app, and that it is sharp when zoomed and printed.)*
+- [x] On a phone, Save PDF puts a PDF file in Downloads in one step, with no print screen; it matches the Preview, is sharp when zoomed and printed, and can be attached or shared in WhatsApp, Viber and Telegram.
 - [x] On a computer, Export PDF opens the print view; saving as PDF gives the same pages with real text.
 - [x] Both have no interface elements, a sensible filename, and clean page breaks.
 - [x] New clears the invoice, honours the keep-details checkbox, advances the number, and can be undone.
 - [x] Templates, accent colour, dark mode, signature and backup all work.
-- [ ] Works with no internet connection after the first visit, and can be installed. *(Offline shown by test; installing waits for the live site and a phone.)*
-- [ ] Live at `https://invoicer.shujau.dev`, deployed by the workflow.
-- [ ] On an Android phone in Chrome: a full invoice can be created, a logo added, a payment recorded and a PDF saved, one-handed, with no sideways scrolling or zooming. *(To confirm in one pass on the live site.)*
-- [ ] Works in current desktop Chrome, Edge, Safari and Firefox. *(Chrome by test, Safari's engine for print and reordering; Safari, Firefox and Edge by hand, §10.)*
+- [x] Works with no internet connection after the first visit, and can be installed.
+- [x] Live at `https://invoicer.shujau.dev`, deployed by the workflow.
+- [x] On an Android phone in Chrome: a full invoice can be created, a logo added, a payment recorded and a PDF saved, one-handed, with no sideways scrolling or zooming.
+- [x] Works in current desktop Chrome, Edge, Safari and Firefox.
 - [x] Fully usable by keyboard; passes an automated accessibility scan with no serious issues.
 - [x] No network requests after the app's files have loaded.
 
@@ -695,13 +697,8 @@ None. Everything raised so far has been answered.
 
 What is needed from you, and when:
 
-- *Done:* the Save PDF trial (§7), the Phase 5, Phase 8 and Phase 9 phone checks, the Cloudflare DNS record and the domain verification (§5.6).
-- **Phase 5, still open:** a check in desktop Safari and Firefox. Phase 9 checked the print layout in WebKit, Safari's engine, by test; the print dialogs themselves, and Firefox and Edge, still need a look by hand.
-- **At the Phase 10 release**, in this order:
-  1. The push to `main`, which deploys (I push only when you say so).
-  2. GitHub → repository → Settings → Pages: custom domain `invoicer.shujau.dev`, then **Enforce HTTPS** once the certificate is ready (§5.6).
-  3. On an Android phone, at `https://invoicer.shujau.dev` in Chrome: install it to the home screen; from the installed app, make a full invoice one-handed with a logo and a payment, then Save PDF, open it, and share it in WhatsApp, Viber and Telegram; check it is sharp when zoomed and printed; turn on flight mode, close and reopen the app, and check it opens and saves a PDF.
-  4. After any later push: the open app shows **Update now**, and updating keeps the invoice.
+- *Done:* the Save PDF trial (§7), the Phase 5, Phase 8 and Phase 9 phone checks, the Cloudflare DNS record and the domain verification (§5.6), and the Phase 10 release: the custom domain with HTTPS, the check on an Android phone from the installed app, and desktop Safari, Firefox and Edge (2026-12-03).
+- **After the next release:** the open app shows **Update now**, and updating keeps the invoice.
 
 ---
 
