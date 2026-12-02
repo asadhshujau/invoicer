@@ -1,13 +1,15 @@
 # Invoicer — Implementation Plan
 
 **Status:** Approved 2026-12-02. Implementation starts at Phase 0.
-**Last updated:** 2026-12-02 (revision 5)
+**Last updated:** 2026-12-02 (revision 6)
 **Repository:** `git@github.com:asadhshujau/invoicer.git`
 **Site:** `https://invoicer.shujau.dev` (GitHub Pages, DNS on Cloudflare)
 
 A beautiful, local-first invoice maker. No login, no server. The invoice sheet on screen is the editor and is also exactly what gets exported to PDF.
 
-Revision 5 changes: PDF export is the browser's print view with "Save as PDF" (the in-app PDF file and share sheet from revision 4 are removed). English only (all Dhivehi-related decisions removed). Android is the phone target; iPhone comes later. GST accepts any invoice; GST on service charge is a switch. Custom domain added.
+Revision 6 changes: phones cannot rely on a print view, so **on a phone the app saves a PDF file itself**; the print view stays as the export on a computer (§4.7, §5.5).
+
+Revision 5 changes: English only (all Dhivehi-related decisions removed). Android is the phone target; iPhone comes later. GST accepts any invoice; GST on service charge is a switch. Custom domain added.
 
 ---
 
@@ -23,7 +25,7 @@ Revision 5 changes: PDF export is the browser's print view with "Save as PDF" (t
 - **Maldives GST** data on the invoice: TINs, "Tax Invoice" title, GST rate and amount, zero-rated and exempt lines. Optional, and never enforced.
 - **MVR and USD**, defaulting to MVR.
 - **Payments:** record partial payments, show the balance due, and stamp the invoice **PAID** when it is settled.
-- **Export to PDF** through the print view ("Save as PDF"), matching the sheet exactly.
+- **Export to PDF**, matching the sheet exactly: on a phone the app saves a PDF file straight to the device, with no print view needed; on a computer through the print view ("Save as PDF").
 - **Works offline** and can be installed like an app, with no server.
 - Everything stored in the browser. Nothing leaves the device.
 - An interface that is intuitive, modern and polished, in light and dark mode.
@@ -47,7 +49,7 @@ Revision 5 changes: PDF export is the browser's print view with "Save as PDF" (t
 
 | Topic | Decision |
 | --- | --- |
-| PDF export | **Browser print view, then "Save as PDF".** One layout, sharp selectable text, small files. The app does not generate PDF files itself. |
+| PDF export | **On a computer:** browser print view, then "Save as PDF". **On a phone:** print is not available as a dependable option, so the app builds the PDF file itself and saves it to the phone in one tap (§4.7). Both produce the same pages. |
 | Editing model | Edit directly on the invoice sheet. Settings live in a slim side panel. |
 | New invoice | Confirm dialog with a **Keep my business details** checkbox, ticked by default. |
 | Currency | **MVR and USD only, default MVR.** |
@@ -72,6 +74,8 @@ Revision 5 changes: PDF export is the browser's print view with "Save as PDF" (t
 | D7 | Browser support | **Chrome on Android first**, current and previous major version. Then desktop Chrome, Edge, Safari and Firefox. | |
 | D8 | Drag-and-drop | SortableJS behind a small composable | Mature, touch-friendly, no framework lock-in. |
 | D9 | Offline | `vite-plugin-pwa` (service worker + web app manifest) | Runs entirely in the browser; GitHub Pages provides the HTTPS it needs. |
+| D10 | How the phone PDF is made | Each page of the invoice is captured as a high-resolution image and placed in a PDF | Keeps a single layout, so the PDF always matches the sheet in every template. The alternative, drawing the invoice a second time with a PDF library, gives selectable text but means maintaining every template twice. The cost of the chosen approach is in §4.7. |
+| D11 | Share button | After the PDF is built on a phone, a **Share** button sits next to **Save**, opening Android's share sheet (WhatsApp, Viber, Telegram, email) | You asked for the PDF to be forwardable; this uses a built-in browser feature and adds no dependency. Easy to drop if you only want Save. |
 
 ---
 
@@ -89,10 +93,12 @@ Revision 5 changes: PDF export is the browser's print view with "Save as PDF" (t
 | Accessible primitives | Reka UI (headless) | Dialog, Popover, Switch, Tooltip, Toast, Menu. Styled by us. |
 | Drag and drop | `sortablejs` | Wrapped in `useSortableRows`. |
 | Offline | `vite-plugin-pwa` | Precaches the whole app; update prompt instead of silent reload. |
+| PDF file (phones) | `jspdf` plus one page-capture library | The capture library is chosen in the Phase 5 trial between `html2canvas-pro` and `modern-screenshot`, whichever is reliable in Chrome on Android. Both are loaded only when exporting. |
+| Sharing | Web Share API (built into the browser) | No dependency. |
 | Icons | Lucide | |
 | Fonts | Self-hosted via Fontsource: Inter Variable, plus one serif for the Classic template | No CDN: works offline and makes no third-party requests. |
 | Unit tests | Vitest, `@vue/test-utils`, `fake-indexeddb` | |
-| End-to-end tests | Playwright | Phone-sized runs first, print-media checks, a real `page.pdf()` render and an offline check. |
+| End-to-end tests | Playwright | Phone-sized runs first, checks on the saved PDF file (page count, page size), print-media checks and an offline check. |
 | Quality | ESLint (flat config: `typescript-eslint`, `eslint-plugin-vue`), Prettier + Tailwind plugin, `vue-tsc` | |
 | Deploy | GitHub Actions → GitHub Pages | Runs typecheck, lint, tests and build before deploying. |
 
@@ -126,12 +132,12 @@ No router (single screen) and no backend. Any dependency not in this table needs
 │ GST 8%           240.00 │
 │ Total (MVR)    3,240.00 │
 ├─────────────────────────┤
-│ [Edit|Preview] [Paid] [Export PDF] │  bottom bar, thumb reach
+│ [Edit|Preview] [Paid] [Save PDF]   │  bottom bar, thumb reach
 └─────────────────────────┘
 ```
 
 - **One column, no sideways scrolling, no pinching.** The sheet reflows for editing; line items become cards instead of a cramped table.
-- **Bottom action bar** within thumb reach: Edit / Preview switch, Mark as paid, and the primary **Export PDF**. New and the less-used actions sit in the top-bar menu.
+- **Bottom action bar** within thumb reach: Edit / Preview switch, Mark as paid, and the primary **Save PDF**, which saves the invoice to the phone as a PDF file without going through any print screen (§4.7). New and the less-used actions sit in the top-bar menu.
 - **Preview** shows the real page, scaled to fit the screen, as it will export. Editing happens in the comfortable reflowed view; Preview is the proof.
 - **Settings** open as a bottom sheet that can be swiped away.
 - **Touch targets** are at least 44 px. Row actions that appear on hover on desktop are always visible, or one tap away, on touch.
@@ -167,7 +173,7 @@ No router (single screen) and no backend. Any dependency not in this table needs
 └──────────────────────────────────────────────┴─────────────────┘
 ```
 
-- **Toolbar:** app name, save indicator ("Saving…" / "Saved"), New, Mark as paid, overflow menu (Download backup, Import backup, Load example, Keyboard shortcuts), theme toggle, and the primary **Export PDF** button.
+- **Toolbar:** app name, save indicator ("Saving…" / "Saved"), New, Mark as paid, overflow menu (Download PDF file, Download backup, Import backup, Load example, Keyboard shortcuts), theme toggle, and the primary **Export PDF** button, which opens the print view.
 - **Sheet:** a white page with a soft shadow on a neutral canvas, at true page proportions. Here the sheet you edit is already the page that prints.
 - **Settings panel:** collapsible, on the right.
 
@@ -259,17 +265,28 @@ Calculation order (all in one tested function):
 
 ### 4.7 Export to PDF
 
-Export uses the browser's own print view. The app does not build PDF files itself.
+Two ways to get the PDF, one set of pages.
 
-- **Export PDF** (and Ctrl/Cmd+P) opens the print view with only the invoice on the page.
-- **On Android:** choose **Save as PDF** as the printer and tap the PDF button; the file is saved to the phone (Downloads by default). From there it can be attached in WhatsApp, Viber, Telegram or email like any other file.
-- **On a computer:** choose "Save as PDF" as the destination, or send it to a real printer.
-- A one-time hint explains the "Save as PDF" step the first time Export is used.
-- The suggested filename comes from the invoice, for example `Tax Invoice INV-0007 - Acme Pvt Ltd.pdf`.
-- The PDF contains real text: sharp at any zoom, selectable, and small in file size.
-- Colours and backgrounds are preserved; fonts and images are fully loaded before the print view opens.
-- Long invoices flow onto extra pages: rows never split across pages, the table header repeats, and totals stay together.
-- A phone prints the same full-page layout as a computer, not the reflowed editing view.
+**On a phone — Save PDF.** Phones give no dependable print view: Chrome on Android hides it under Share → Print, other browsers and in-app browsers may not have it at all, and it takes several steps when it is there. So the app builds the PDF file itself.
+
+- Tap **Save PDF**. A sheet slides up showing the pages while the file is prepared (a second or two).
+- **Save to phone** puts the PDF in the phone's Downloads, where WhatsApp, Viber, Telegram and email can attach it like any other file.
+- **Share** opens Android's share sheet with the PDF already attached, to send it straight to one of those apps (D11).
+- Nothing is uploaded; the file is made on the phone and it works offline.
+
+**On a computer — Export PDF.** Opens the browser's print view with only the invoice on the page; choose "Save as PDF" as the destination, or send it to a printer. Ctrl/Cmd+P does the same. A one-time hint explains the "Save as PDF" step.
+
+Each device also has the other route in its menu: **Download PDF file** on a computer, **Print** on a phone for browsers that support it.
+
+Common to both:
+
+- The file is named from the invoice, for example `Tax Invoice INV-0007 - Acme Pvt Ltd.pdf`.
+- Long invoices are split into pages by the app: rows never split across pages, the table header repeats, totals stay together, and every page has proper margins.
+- Preview, the saved PDF file and the print view all show the same pages.
+- A phone exports the same full-page layout as a computer, not the reflowed editing view.
+- Colours, logos and the stamp are preserved; fonts and images are fully loaded first.
+
+**The trade-off, stated plainly.** In the PDF saved from a phone, each page is a high-resolution picture of the invoice. It looks sharp on screen and prints well, but its text cannot be selected or searched, and files are larger (roughly 0.3–1 MB per page, to be measured in Phase 5). The print view on a computer still gives real, selectable text and small files. Selectable text in the phone PDF would mean drawing every template a second time with a PDF library; that is listed in §9.
 
 ### 4.8 New invoice
 
@@ -427,16 +444,31 @@ Behaviour:
 
 Invoices are already stored by id behind an `InvoiceRepository` (`get`, `put`, `delete`, `list`). v1 keeps exactly one record and points `currentInvoiceId` at it. Adding a list later means: stop deleting on New, add a list screen and a router. No data migration.
 
-### 5.5 Print
+### 5.5 Pages, PDF file and print
 
-- Print styles hide everything except the sheet, remove the shadow and canvas, and set the page size from the invoice settings.
-- Each editable field renders a real input on screen and a plain-text twin for print, so long text is never clipped and placeholders never print.
-- The sheet has one page layout, used for print on every device and for the phone Preview. Its layout uses **container queries and explicit `print:` rules, never viewport breakpoints**, so the printed page is identical whatever the screen size. The reflowed phone editing view exists only on screen.
-- The phone **Preview** renders the sheet at true page width and scales it to fit, so it shows the layout the PDF gets.
+The sheet has two renderings built from the same components and the same data:
+
+- **Editing view** — reflows to the screen, shows inputs and controls.
+- **Paged view** — read-only, true page size (A4 or Letter in `mm`), split into pages. This single view feeds the phone Preview, the saved PDF file and the print view, so the three can never disagree.
+
+Paging:
+
+- `usePagination` measures the rendered blocks (header, each line item, totals, payments, footer) and assigns them to pages: rows never split, the items header repeats on each page, totals and signature stay together, every page has full margins.
+- Each editable field has a plain-text twin used in the paged view, so long text is never clipped and placeholders, controls, drag handles and the GST checklist never appear.
+- The page layout uses **container queries, never viewport breakpoints**, so the paged view is identical on a phone and a computer.
+
+PDF file (phones, and "Download PDF file" on a computer):
+
+- Each page element is captured as an image at print resolution (about 200 dpi or better, kept within the canvas limits of phone browsers), one page at a time to keep memory low, and placed on a PDF page of the matching size.
+- Fonts and images are fully loaded before capture. The PDF code is loaded only when the export sheet opens, and is part of the offline cache.
+- **Save to phone** downloads the file. **Share** uses the Web Share API with the file attached; it must start from a direct tap, which is why the file is built first and the buttons are enabled once it is ready. Where a browser cannot share files, only Save is shown.
+
+Print view (computers, and "Print" on a phone where supported):
+
+- Prints the paged view, one element per printed page, with zero page margin so the browser adds no header or footer text.
 - Before printing: wait for fonts and images, set the document title for the filename, restore it afterwards.
 - `print-color-adjust: exact` keeps the accent colour and the stamp.
-- Page breaks are handled with CSS: rows and the totals block avoid breaking inside, and the items header repeats.
-- Drag handles, row actions, add controls and the GST checklist never print.
+- If the print view does not open (the browser ignores the request), the app says so and offers the PDF file instead.
 
 ### 5.6 Offline and deployment
 
@@ -465,12 +497,12 @@ src/
                   schema.ts  migrations.ts  example.ts
   storage/        db.ts  invoiceRepository.ts  assetRepository.ts  prefs.ts  backup.ts
   stores/         invoice.ts  assets.ts  ui.ts
-  composables/    useAutosave.ts  usePrintExport.ts  useTheme.ts  useUndo.ts
-                  useShortcuts.ts  useSortableRows.ts  useAppUpdate.ts
+  composables/    useAutosave.ts  usePagination.ts  usePdfFile.ts  useShare.ts  usePrint.ts
+                  useTheme.ts  useUndo.ts  useShortcuts.ts  useSortableRows.ts  useAppUpdate.ts
   components/
     app/          AppBar  BottomActionBar  SettingsPanel  GstChecklist  NewInvoiceDialog
-                  SaveIndicator  PaidButton  OverflowMenu  UpdateToast
-    paper/        InvoicePaper  PagePreview  PartyBlock  LogoSlot  InvoiceMeta  ItemsTable  ItemRow
+                  ExportSheet  SaveIndicator  PaidButton  OverflowMenu  UpdateToast
+    paper/        InvoicePaper  PagedInvoice  PartyBlock  LogoSlot  InvoiceMeta  ItemsTable  ItemRow
                   TotalsBlock  PaymentsBlock  NotesBlock  SignatureBlock  PaidStamp
                   templates/  ClassicTemplate  ModernTemplate  MinimalTemplate
     fields/       EditableText  EditableMultiline  EditableMoney  EditableNumber  EditableDate
@@ -505,7 +537,7 @@ Each phase ends with typecheck, lint and tests passing, a check in a real browse
 | 2 | Persistence | IndexedDB layer, repositories, invoice store, autosave, startup restore, migrations scaffold, storage-unavailable fallback | Reloading the page restores the exact state; tests run against `fake-indexeddb` |
 | 3 | Sheet editor | Phone layout first (top bar, bottom action bar, line-item cards, settings bottom sheet), then the desktop layout. Editable fields, header, both parties with TIN, line items with GST treatment, totals, notes — Classic template; save indicator; currency and GST settings | A complete invoice can be typed in comfortably with one thumb on a phone, and survives reload |
 | 4 | Logos | Image pipeline (validate, downscale, store), logo slots with Add / Replace / Remove for both parties | Logos persist across reload; replace and remove clean up storage |
-| 5 | PDF export | Print stylesheet, export flow, filename, multi-page behaviour, page size, phone Preview, one-time hint | Playwright renders a PDF: one page for a short invoice, clean breaks for a 40-line one, no edit controls. **Checked by hand in Chrome on an Android phone**, in the browser and from the installed app, then desktop Chrome, Safari, Firefox |
+| 5 | PDF export | Paged view and pagination, phone Preview, PDF file with Save to phone and Share, print view for computers, filename, page size, one-time hint | Tests confirm one page for a short invoice and clean breaks for a 40-line one, with no edit controls, in both the PDF file and the print view. **Checked by hand in Chrome on an Android phone**, in the browser and from the installed app: the PDF saves to Downloads, opens correctly, and can be attached or shared in WhatsApp, Viber and Telegram. Then desktop Chrome, Safari, Firefox |
 | 6 | Payments + Paid | Payments block, amount paid, balance due, Mark as paid / unpaid, PAID stamp | Partial and full payment flows behave as in §4.6; stamp appears in the PDF only when settled |
 | 7 | New invoice | Confirm dialog, keep-details logic, auto-numbering, undo | Both checkbox states behave as in §4.8; undo restores everything including images |
 | 8 | Extras | Settings panel polish, GST checklist, service charge, charges without GST, MVR equivalent, accent colour, Modern and Minimal templates, dark mode, signature, backup export/import, payment-terms presets, example data | Each works end to end; backup round-trips an invoice with images |
@@ -514,8 +546,8 @@ Each phase ends with typecheck, lint and tests passing, a check in a real browse
 
 **Two things to prove first in Phase 5, before building the rest of it:**
 
-1. **Print from Android.** Confirm on a real Android phone that Export PDF opens the print view and "Save as PDF" produces the full-page layout, both in Chrome and from the app installed to the home screen. This is the one part that cannot be checked from a computer, so it needs you or the client with a phone.
-2. **Page margins on multi-page invoices.** Setting the page margin to zero hides the browser's own header and footer text but leaves no margin at page breaks; the plan is a repeating spacer at the top and bottom of every page. If that proves unreliable, the fallback is real page margins plus a hint to switch off "Headers and footers".
+1. **Saving a PDF on Android.** A short trial on a real Android phone, in Chrome and from the app installed to the home screen: capture a page with a logo, the stamp and the accent colour; build the PDF; save it; open it; send it through WhatsApp. The trial picks the capture library (`html2canvas-pro` or `modern-screenshot`), settles the resolution and measures the file size. This is the riskiest part of the project and the one part that cannot be checked from a computer, so it needs you or the client with a phone. If neither library is reliable, I stop and bring the options back to you.
+2. **Pagination accuracy.** Measured page breaks must match what is captured and printed, including after fonts load and with long descriptions.
 
 ---
 
@@ -531,7 +563,9 @@ Each phase ends with typecheck, lint and tests passing, a check in a real browse
 - [ ] Both parties have a TIN field, and the GST checklist reflects what is not filled in.
 - [ ] Both parties can Add, Replace and Remove a logo with explicit buttons.
 - [ ] Partial payments reduce the balance due; settling the invoice shows the PAID stamp on screen and in the PDF.
-- [ ] Export opens the print view; saving as PDF gives a file identical to the sheet, with real text, no interface elements, a sensible filename, and clean page breaks.
+- [ ] On a phone, Save PDF puts a PDF file in Downloads in one step, with no print screen; it matches the Preview, is sharp when zoomed and printed, and can be attached or shared in WhatsApp, Viber and Telegram.
+- [ ] On a computer, Export PDF opens the print view; saving as PDF gives the same pages with real text.
+- [ ] Both have no interface elements, a sensible filename, and clean page breaks.
 - [ ] New clears the invoice, honours the keep-details checkbox, advances the number, and can be undone.
 - [ ] Templates, accent colour, dark mode, signature and backup all work.
 - [ ] Works with no internet connection after the first visit, and can be installed.
@@ -546,7 +580,7 @@ Each phase ends with typecheck, lint and tests passing, a check in a real browse
 ## 9. Later (not in v1)
 
 - iPhone: testing and any fixes it needs.
-- A one-tap Share button that hands the PDF straight to another app (requires the app to build the PDF file itself).
+- Selectable, searchable text in the PDF saved from a phone (means drawing each template a second time with a PDF library).
 - Invoice list and history; duplicate an invoice.
 - Saved clients and saved line items.
 - GST-inclusive price entry; several GST rates on one invoice.
@@ -562,7 +596,7 @@ None. Everything raised so far has been answered.
 
 What is needed from you, and when:
 
-- **Before Phase 5 is signed off:** a quick check of Export PDF on an Android phone (§7).
+- **At the start of Phase 5:** a few minutes with an Android phone to try the Save PDF trial (§7).
 - **Before Phase 10:** the Cloudflare DNS record and the GitHub Pages settings in §5.6.
 
 ---
