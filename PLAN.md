@@ -1,11 +1,13 @@
 # Invoicer — Implementation Plan
 
 **Status:** Approved 2026-12-02. Implementation starts at Phase 0.
-**Last updated:** 2026-12-03 (revision 19)
+**Last updated:** 2026-12-03 (revision 20)
 **Repository:** `git@github.com:asadhshujau/invoicer.git`
 **Site:** `https://invoicer.shujau.dev` (GitHub Pages, DNS on Cloudflare)
 
 A beautiful, local-first invoice maker. No login, no server. The invoice sheet on screen is the editor and is also exactly what gets exported to PDF.
+
+Revision 20 changes: Phase 8 records how the extras behave: the settings sections and the GST checklist's jump to a field (§4.5); where the theme choice sits and how dark mode avoids a flash (§4.1, §4.2, §4.10); what each template looks like and how the accent colour is checked (§4.10); the signature's place on the sheet and how it is drawn (§4.10, §5.5); how a backup is checked and imported, with confirmation and undo (§4.10, §5.3); and Load example (§4.10). Folder structure updated (§5.7).
 
 Revision 19 changes: only the seller has a logo; the client's logo slot is removed, as you decided on 2026-12-03 (§1, §2, §4.3, §4.4, §4.8, §8). An invoice saved with a client logo opens without it, and the image is deleted.
 
@@ -167,6 +169,7 @@ No router (single screen) and no backend. Any dependency not in this table needs
 - **Bottom action bar** within thumb reach: Edit / Preview switch, Mark as paid, and the primary **Save PDF**, which saves the invoice to the phone as a PDF file without going through any print screen (§4.7). New and the less-used actions sit in the top-bar menu.
 - On a phone the bar's paid control reads **Paid**, under an empty circle that fills with a tick once the invoice is paid, like a checkbox, so Edit / Preview, Paid and Save PDF fit side by side at 360 px. Its accessible name is "Mark as paid". On a computer the toolbar button reads **Mark as paid**.
 - **Settings** sits in the top bar on a phone, as an icon button next to the menu (⋯), so the bottom bar keeps Preview, Mark as paid and Save PDF.
+- **Theme** (Match system, Light, Dark) is in the top-bar menu (⋯) on a phone, below backup and the example; a computer has it in the toolbar.
 - The bar **steps aside while the on-screen keyboard is up** (a text field has focus and the page has shrunk), so it never sits between the keyboard and the field. Focus alone is not the signal: on Android, Back closes the keyboard but leaves focus in the field.
 - **Preview** shows the real page, scaled to fit the screen, as it will export. Editing happens in the comfortable reflowed view; Preview is the proof.
 - **Settings** open as a bottom sheet that can be swiped away.
@@ -203,7 +206,7 @@ No router (single screen) and no backend. Any dependency not in this table needs
 └──────────────────────────────────────────────┴─────────────────┘
 ```
 
-- **Toolbar:** app name, save indicator ("Saving…" / "Saved"), New, Mark as paid, overflow menu (Download PDF file, Download backup, Import backup, Load example, Keyboard shortcuts), theme toggle, and the primary **Export PDF** button, which opens the print view.
+- **Toolbar:** app name, save indicator ("Saving…" / "Saved"), New, Mark as paid, overflow menu (Download PDF file, Download backup, Import backup, Load example; Keyboard shortcuts join in Phase 9), theme menu (Match system, Light, Dark), and the primary **Export PDF** button, which opens the print view.
 - **Sheet:** a white page with a soft shadow on a neutral canvas, at true page proportions. Here the sheet you edit is already the page that prints.
 - **Settings panel:** collapsible, on the right.
 
@@ -275,7 +278,13 @@ GST settings (side panel):
 - **Charges without GST** (optional): labelled amounts added after GST, for example Green Tax.
 - **USD invoices:** optional "Show MVR equivalent" with an exchange rate you type in; shows the GST and the total in MVR underneath.
 
-**GST checklist** (side panel, never printed, only when GST is on): a live list of the usual tax-invoice details — seller name, address, TIN; buyer name and address; invoice number; date; at least one described line — with a tick or a quiet "not filled in" against each. Clicking an item jumps to the field. It is a reminder only.
+**GST checklist** (side panel, never printed, only when GST is on): a live list of the usual tax-invoice details — seller name, address, TIN; buyer name and address; invoice number; date; at least one described line — with a tick or a quiet "not filled in" against each. Clicking an item jumps to the field: on a phone the settings sheet closes and the field is focused instead of the Settings button. It is a reminder only.
+
+Settings, in the order the totals are worked out: currency (with Show MVR equivalent for a USD invoice), GST, discount, service charge, charges without GST, page size, the GST checklist, then appearance (template and colour). Each optional part is a switch that shows its fields when on.
+
+- **Show MVR equivalent** waits for a rate when switched on: with none typed, nothing is stored, so after a reload the switch is off again. The page shows the rate ("1 USD = 15.42 MVR") and the GST and total in MVR under the totals.
+- **Discount** switches between Percentage and Amount; the value starts again at zero with the other kind, because 10 means 10% for one and 10.00 for the other. An amount larger than the subtotal takes off the subtotal and no more, and the settings say so.
+- **Charges without GST** each have a name and an amount; removing one offers undo.
 
 Calculation order (all in one tested function):
 
@@ -331,7 +340,7 @@ Choosing **New** opens a confirm dialog:
 - Explains that the current invoice will be cleared.
 - Checkbox **Keep my business details** (ticked by default): seller name, address, TIN, contact, seller logo, signature, currency, GST and service-charge settings, payment details, terms, template, accent colour, page size.
 - Checkbox **Keep client details** (unticked by default), for another invoice to the same client: the buyer's name, address, TIN and contact.
-- Link **Download a backup first** (added with backup in Phase 8).
+- Link **Download a backup first**, which saves the current invoice's backup file.
 - On confirm: line items, payments, notes, reference and charges are always cleared, and so are the buyer details unless Keep client details is ticked; the invoice date becomes today; the invoice number advances (`INV-0007` → `INV-0008`).
 - With both boxes unticked, everything is cleared back to a blank invoice. The invoice number still advances, so numbers are not reused by accident. The two boxes are independent: the client can be kept without the business details.
 - An **Undo** toast is available for about 10 seconds and restores the previous invoice in full.
@@ -348,16 +357,19 @@ Choosing **New** opens a confirm dialog:
 ### 4.10 Other extras
 
 - **Templates:** Classic, Modern, Minimal. All three are arrangements of the same building blocks, so every field works in every template and switching loses nothing.
-- **Accent colour:** preset swatches plus a custom picker. Text on accent backgrounds automatically switches between dark and light for contrast.
-- **Dark mode:** follows the system by default, with a toggle. Applies to the app only; the sheet and the PDF are always white.
-- **Signature:** draw with finger, pen or mouse, or upload an image. Same Add / Replace / Remove pattern as logos. Optional signer name under the line.
-- **Backup:** *Download backup* saves a single `.json` file containing the invoice and its images. *Import backup* validates the file, then replaces the current invoice after confirmation.
+  - *Classic:* serif type; the title and rules in the accent colour; the parties on the left, title and details on the right.
+  - *Modern:* sans-serif type; the column headings and the total on bands of the accent colour, the client on a pale tint of it; the seller beside the details, the client below across the page.
+  - *Minimal:* sans-serif type, thin ink rules, the accent colour on the total alone; the logo, then title and details on the left, then the two parties side by side, starting level.
+- **Accent colour:** eight preset swatches, each readable as text on white (WCAG AA), plus the browser's own colour picker. A colour too light to read on white paper gets a quiet warning. Text on accent backgrounds switches between white and near-black for contrast.
+- **Dark mode:** follows the system by default; Light or Dark can be chosen and is kept in localStorage. Following the system needs no script, so the page never flashes the wrong colours while loading. Applies to the app only; the sheet, its controls and the PDF are always white.
+- **Signature:** at the foot of the sheet, right-aligned in a wide sheet. **Add signature** offers **Draw signature** (finger, pen or mouse, in a dialog) or **Choose an image**; it reads **Replace signature** once there is one, and **Remove** is undoable, bringing back the signer's name too. A drawn signature is cropped to the ink on a transparent background and goes through the same checks as a logo. Optional signer name under the line. Choosing an image is the way to add one from the keyboard.
+- **Backup:** *Download backup* saves a single `.json` file containing the invoice and its images, named `Invoicer backup INV-0007 2026-12-03.json`. *Import backup* checks the file (§5.3), then asks before replacing the current invoice, naming the invoice in the file and offering to download a backup of the open one first. The import can be undone like New. A file that cannot be used gets a plain message saying why and what to do.
 - **Auto-numbering:** the trailing number of the invoice number increments on New.
 - **Payment terms:** Due on receipt, Net 7, Net 15, Net 30, Custom. Picking one sets the due date; editing the due date switches to Custom.
 - **Undo:** deleting a line or payment, removing a logo or signature, Mark as unpaid, and New all offer undo.
 - **Keyboard shortcuts** (computer): Ctrl/Cmd+P export, Ctrl/Cmd+Enter add line, Alt+↑/↓ move line, Ctrl/Cmd+Backspace delete line.
 - **Overdue hint:** if the due date has passed and money is still owed, a quiet "Overdue" chip appears (never printed).
-- **Load example:** fills the sheet with a sample tax invoice so a first-time visitor sees a finished result immediately.
+- **Load example:** fills the sheet with a sample tax invoice so a first-time visitor sees a finished result immediately: made-up names, `example.com` addresses and placeholder TIN and account numbers, partly paid, keeping the invoice's number. It does not ask first; it can be undone like New.
 
 ### 4.11 Things that were not in the brief but matter
 
@@ -488,7 +500,7 @@ Behaviour:
 - **Images:** stored as Blobs, shown through object URLs that are released when no longer used. They load with the invoice, before the sheet shows. Replacing or removing an image deletes the old Blob once the invoice without it has been saved; an undo keeps the removed image in memory and stores it again. When the app opens, images left behind by a visit that closed before saving are deleted too. Nothing is deleted while any stored invoice cannot be read, because its images cannot be told apart from unused ones. An invoice that refers to a missing or damaged image stops referring to it. When storage cannot be used, images are kept in memory like the rest of the invoice.
 - **New invoice:** the new invoice gets a new id. The previous record and its unused images are deleted once the undo window closes (the toast has timed out, been swiped away or replaced by another undo), and only after the new invoice has been saved, so the app always has a current invoice to open. Until then the previous invoice and its images are also kept in memory, so the undo works even if another tab cleared them. Undo deletes the invoice New started and any image only it used. If the page closes while the undo is on offer, the next visit deletes the previous record: at startup, readable invoices other than the current one are deleted. A record that cannot be read is never deleted.
 - **Schema changes:** every stored record carries `schemaVersion`. Each change adds a migration step (`domain/migrations.ts`) and a test with a fixture of the old shape. `domain/fixtures/invoice-v1.ts` is a frozen version-1 record and is never edited.
-- **Backup file:** `{ app: 'invoicer', schemaVersion, invoice, assets: [{ id, mime, dataUrl }] }`, validated on import and run through the same migrations.
+- **Backup file:** `{ app: 'invoicer', schemaVersion, invoice, assets: [{ id, mime, dataUrl }] }`, validated on import and run through the same migrations. Only the images the invoice uses are included. On import, each image's type is read from its bytes and it is checked and sized again like a picked logo; an image that is missing or unusable is left off and the confirmation says so. The invoice and its images get new ids, so an import never collides with what is stored, even when the same file is imported twice. A file over 30 MB, from a newer version of the app, or damaged is refused. The replaced invoice is kept for undo and deleted like New's (above).
 
 ### 5.4 Ready for multiple invoices later
 
@@ -503,7 +515,8 @@ The sheet has two renderings built from the same components and the same data:
 
 Paging:
 
-- `usePagination` measures the rendered blocks (header, each line item, totals, payments, footer) and assigns them to pages: rows never split, the items header repeats on each page, totals and signature stay together, every page has full margins.
+- `usePagination` measures the rendered blocks (header, each line item, totals, payments, notes, signature) and assigns them to pages: rows never split, the items header repeats on each page, the totals and the signature each stay whole, every page has full margins.
+- Every rendering draws the chosen template through `TemplateSheet`. The templates share `SheetArticle` (page size, margins, type and the blocks below the header) and differ in the header's arrangement and type family; a shared block's touch for one template uses the `tpl-modern:` or `tpl-minimal:` variant, from `data-template` on the sheet. The accent colours reach the sheet as `--accent`, `--on-accent` and `--accent-tint`, all plain `#rrggbb`, so the PDF capture needs no colour mixing.
 - The pages are measured from a hidden copy of the paged sheet, laid out at true page width. Measuring stops while print styles apply, because the copy is hidden then. Any change to the invoice, a font or an image measures again.
 - What is not printed: a line nobody has typed into, a party with nothing filled in, and an empty detail together with its label (TIN, due date, reference, notes…). A line's GST treatment shows only when it is Zero-rated or Exempt.
 - A part taller than a whole page (possible only with very long text) starts its own page and is cut off at its foot; Preview and the export sheet say which part, so it can be shortened.
@@ -552,23 +565,29 @@ src/
   App.vue
   domain/         invoice.ts  money.ts  currency.ts  gst.ts  totals.ts  payments.ts
                   numbering.ts  dates.ts  defaults.ts  checklist.ts  lines.ts  summary.ts  page.ts
-                  images.ts  pagination.ts  fileName.ts
+                  images.ts  pagination.ts  fileName.ts  color.ts  templates.ts  backup.ts
                   schema.ts  migrations.ts  example.ts  ids.ts  test-fixtures.ts
                   fixtures/       frozen records of each stored schema version
-  storage/        db.ts  meta.ts  invoiceRepository.ts  assetRepository.ts  prefs.ts  backup.ts
+  storage/        db.ts  meta.ts  invoiceRepository.ts  assetRepository.ts  prefs.ts
   stores/         invoice.ts  assets.ts  ui.ts    (ui: panels, Edit / Preview, dialogs and the undo toast)
   composables/    useAutosave.ts  usePagination.ts  usePdfFile.ts  useShare.ts  usePrint.ts
                   useTheme.ts  useShortcuts.ts  useSortableRows.ts  useAppUpdate.ts
                   useMediaQuery.ts  useNumericText.ts  useSoftKeyboard.ts  usePageStyle.ts
-                  useImageFile.ts  useSheetMode.ts  useExport.ts
+                  useImageFile.ts  useSheetMode.ts  useExport.ts  useSheetColors.ts
+                  useJumpToField.ts  useBackup.ts
   components/
     app/          AppBar  BottomActionBar  SettingsPanel  GstChecklist  NewInvoiceDialog
                   ExportSheet  PrintDialogs  SaveIndicator  PaidButton  OverflowMenu  UpdateToast  UndoToast
+                  ThemeMenu  ThemeRadioItems  BackupDialogs  SignaturePad
+                  settings/   CurrencySettings  GstSettings  DiscountSettings  ServiceChargeSettings
+                              ExtraChargesSettings  AppearanceSettings
     paper/        InvoicePaper  PagedInvoice  PageMeasure  PagePreview  PartyBlock  LogoSlot  InvoiceMeta  ItemsTable  ItemRow
                   TotalsBlock  PaymentsBlock  NotesBlock  SignatureBlock  PaidStamp
+                  SheetArticle  TemplateSheet
                   templates/  ClassicTemplate  ModernTemplate  MinimalTemplate
     fields/       EditableText  EditableMultiline  EditableMoney  EditableNumber  EditableDate  EditableSelect
     ui/           Button  IconButton  Dialog  BottomSheet  Popover  Switch  SegmentedControl  Tooltip
+                  NumberInput  controlClasses.ts
   styles/         main.css  print.css
   stubs/          unused.ts    (stands in for jsPDF's unused extras)
 e2e/
@@ -604,7 +623,7 @@ Each phase ends with typecheck, lint and tests passing, a check in a real browse
 | 5 | PDF export | Paged view and pagination, phone Preview, PDF file with Save to phone and Share, print view for computers, filename, page size, one-time hint | Tests confirm one page for a short invoice and clean breaks for a 40-line one, with no edit controls, in both the PDF file and the print view. **Checked by hand in Chrome on an Android phone**: the PDF saves to Downloads, opens correctly, and can be attached or shared in WhatsApp, Viber and Telegram (*done 2026-12-02*, from the test build). Then desktop Chrome, Safari, Firefox. The same check from the installed app is made in Phase 10, once there is a manifest to install from |
 | 6 | Payments + Paid | Payments block, amount paid, balance due, Mark as paid / unpaid, PAID stamp | Partial and full payment flows behave as in §4.6; stamp appears in the PDF only when settled |
 | 7 | New invoice | Confirm dialog, keep-details and keep-client logic, auto-numbering, undo | Every checkbox combination behaves as in §4.8; undo restores everything including images |
-| 8 | Extras | Settings panel polish, GST checklist, discount (percentage or fixed, D3), service charge, charges without GST, MVR equivalent, accent colour, Modern and Minimal templates, dark mode, signature, backup export/import, payment-terms presets, example data | Each works end to end; backup round-trips an invoice with images |
+| 8 | Extras | Settings panel polish, GST checklist, discount (percentage or fixed, D3), service charge, charges without GST, MVR equivalent, accent colour, Modern and Minimal templates, dark mode, signature, backup export/import, payment-terms presets, example data | Each works end to end; backup round-trips an invoice with images (*done 2026-12-03*, in Chrome at phone and desktop size; the hand check on an Android phone is open, §10) |
 | 9 | Reorder + polish | Drag-and-drop rows, keyboard shortcuts, accessibility pass, motion, empty and error states, multi-tab handling, cross-browser print pass, full pass on an Android phone | Rows reorder by touch, mouse and keyboard; accessibility scan shows no serious issues |
 | 10 | Offline + deploy | Service worker, manifest, icons, update toast, GitHub Actions workflow, production check on `invoicer.shujau.dev` | App loads and works with the network off; install works, and from the installed app on an Android phone a PDF saves, opens and shares as in Phase 5; the workflow deploys; acceptance checklist in §8 fully ticked |
 
@@ -663,6 +682,7 @@ What is needed from you, and when:
 
 - *Done:* the Save PDF trial (§7), the Phase 5 phone check, the Cloudflare DNS record and the domain verification (§5.6).
 - **Phase 5, still open:** a check in desktop Safari and Firefox.
+- **Phase 8, on an Android phone** (from the test build): drawing a signature with a finger, picking a custom colour with Android's colour picker, and importing a backup file from Downloads.
 - **At the Phase 10 release:** the repository's custom domain and Enforce HTTPS (§5.6), and the installed-app check on the phone.
 
 ---
