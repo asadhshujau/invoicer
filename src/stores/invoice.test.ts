@@ -8,6 +8,7 @@ import { invoiceRepository, loadCurrentInvoice } from '@/storage/invoiceReposito
 import {
   getRawInvoice,
   makeStorageUnavailable,
+  putInvoiceWithImages,
   putRawInvoice,
   simulateReload,
   useFreshDatabase,
@@ -57,7 +58,7 @@ describe('load', () => {
 
   it('restores the stored invoice exactly', async () => {
     const stored = fullInvoice()
-    await putRawInvoice(structuredClone(stored))
+    await putInvoiceWithImages(stored)
     const store = useInvoiceStore()
     await store.load()
     expect(store.invoice).toEqual(stored)

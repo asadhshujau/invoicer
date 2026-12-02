@@ -1,11 +1,13 @@
 # Invoicer — Implementation Plan
 
 **Status:** Approved 2026-12-02. Implementation starts at Phase 0.
-**Last updated:** 2026-12-02 (revision 10)
+**Last updated:** 2026-12-02 (revision 11)
 **Repository:** `git@github.com:asadhshujau/invoicer.git`
 **Site:** `https://invoicer.shujau.dev` (GitHub Pages, DNS on Cloudflare)
 
 A beautiful, local-first invoice maker. No login, no server. The invoice sheet on screen is the editor and is also exactly what gets exported to PDF.
+
+Revision 11 changes: Phase 4 records where the logo sits, how a file is checked, and when images are deleted from storage (§4.4, §5.3, §5.7).
 
 Revision 10 changes: the invoice discount (D3) is built in Phase 8; it had no phase before (§7, §8).
 
@@ -220,8 +222,11 @@ Details:
 
 - Accepts PNG, JPEG, WebP and SVG, up to 5 MB. Anything else gets a clear inline message.
 - Raster images are downscaled to a maximum of 800 px on the longest side before storing.
-- On a computer, dropping or pasting an image onto the slot also works, as a bonus; the buttons remain the primary path.
+- On a computer, dropping an image onto the slot, or pasting one while a slot button has focus, also works, as a bonus; the buttons remain the primary path.
 - The buttons and the empty slot never appear in the PDF.
+- Each logo sits at the top of its party block, so on a computer the seller's logo is top-left, across from the title.
+- The type is read from the file's own bytes, not its name. Photos come out upright. Images within 800 px, and SVGs, are kept as they are; larger ones are re-saved in their own format (PNG where the browser cannot write WebP). Images over 50 megapixels are refused, so a phone never runs out of memory decoding one.
+- If the image cannot be stored (for example, the device is out of space), the logo stays as it was and the slot says why.
 
 ### 4.5 GST
 
@@ -456,7 +461,7 @@ Behaviour:
 - **Autosave:** every change is saved after a ~400 ms pause, and immediately when the tab is hidden or closed. Saves never overlap. The save indicator reflects the state; a failed save (for example, the device is out of space) is reported and retried with the next change.
 - **Writes are validated** with the same schema as reads, so nothing is stored that could not be read back.
 - **Persistent storage** is requested after the first successful save, not on load, because Firefox may ask the person.
-- **Images:** stored as Blobs, shown through object URLs that are released when no longer used. Replacing or removing an image deletes the old Blob.
+- **Images:** stored as Blobs, shown through object URLs that are released when no longer used. They load with the invoice, before the sheet shows. Replacing or removing an image deletes the old Blob once the invoice without it has been saved; an undo keeps the removed image in memory and stores it again. When the app opens, images left behind by a visit that closed before saving are deleted too. Nothing is deleted while any stored invoice cannot be read, because its images cannot be told apart from unused ones. An invoice that refers to a missing or damaged image stops referring to it. When storage cannot be used, images are kept in memory like the rest of the invoice.
 - **New invoice:** the previous record and its unused images are deleted once the undo window closes.
 - **Schema changes:** every stored record carries `schemaVersion`. Each change adds a migration step (`domain/migrations.ts`) and a test with a fixture of the old shape. `domain/fixtures/invoice-v1.ts` is a frozen version-1 record and is never edited.
 - **Backup file:** `{ app: 'invoicer', schemaVersion, invoice, assets: [{ id, mime, dataUrl }] }`, validated on import and run through the same migrations.
@@ -516,6 +521,7 @@ src/
   App.vue
   domain/         invoice.ts  money.ts  currency.ts  gst.ts  totals.ts  payments.ts
                   numbering.ts  dates.ts  defaults.ts  checklist.ts  lines.ts  summary.ts  page.ts
+                  images.ts
                   schema.ts  migrations.ts  example.ts  ids.ts  test-fixtures.ts
                   fixtures/       frozen records of each stored schema version
   storage/        db.ts  meta.ts  invoiceRepository.ts  assetRepository.ts  prefs.ts  backup.ts
@@ -523,6 +529,7 @@ src/
   composables/    useAutosave.ts  usePagination.ts  usePdfFile.ts  useShare.ts  usePrint.ts
                   useTheme.ts  useShortcuts.ts  useSortableRows.ts  useAppUpdate.ts
                   useMediaQuery.ts  useNumericText.ts  useSoftKeyboard.ts  usePageStyle.ts
+                  useImageFile.ts
   components/
     app/          AppBar  BottomActionBar  SettingsPanel  GstChecklist  NewInvoiceDialog
                   ExportSheet  SaveIndicator  PaidButton  OverflowMenu  UpdateToast  UndoToast
@@ -533,6 +540,7 @@ src/
     ui/           Button  IconButton  Dialog  BottomSheet  Popover  Switch  SegmentedControl  Tooltip
   styles/         main.css  print.css
 e2e/
+test/             setup for the component and store tests
 .github/workflows/deploy.yml
 ```
 

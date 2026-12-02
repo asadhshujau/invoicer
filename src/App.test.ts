@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fullInvoice } from '@/domain/test-fixtures'
 import {
   makeStorageUnavailable,
-  putRawInvoice,
+  putInvoiceWithImages,
   simulateReload,
   useFreshDatabase,
 } from '@/storage/test-utils'
@@ -58,7 +58,7 @@ describe('App', () => {
 
   it('restores the last invoice on load', async () => {
     const stored = fullInvoice()
-    await putRawInvoice(structuredClone(stored))
+    await putInvoiceWithImages(stored)
     const { store } = await openApp()
     expect(store.invoice).toEqual(stored)
   })

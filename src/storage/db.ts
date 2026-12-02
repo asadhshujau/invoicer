@@ -1,4 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
+import type { ImageMime } from '@/domain/images'
 
 /**
  * The IndexedDB database (PLAN.md §5.3). Opening it is the only place a schema change
@@ -19,11 +20,11 @@ export interface MetaValues {
 }
 export type MetaKey = keyof MetaValues
 
-/** An image Blob for a logo or signature (PLAN.md §5.2). Used from Phase 4. */
+/** An image Blob for a logo or signature (PLAN.md §5.2). */
 export interface StoredAsset {
   id: string
   blob: Blob
-  mime: string
+  mime: ImageMime
   width: number
   height: number
 }

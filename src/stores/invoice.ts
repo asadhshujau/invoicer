@@ -3,6 +3,12 @@ import { computed, ref, shallowRef, toRaw } from 'vue'
 import { dueDateForTerms, isIsoDate } from '@/domain/dates'
 import { createBlankInvoice, createLineItem } from '@/domain/defaults'
 import { gstForPreset, titleAfterGstChange } from '@/domain/gst'
+import {
+  dropMissingImages,
+  referencedAssetIds,
+  type ImageSaveResult,
+  type PreparedImage,
+} from '@/domain/images'
 import type {
   CurrencyCode,
   GstPreset,
@@ -16,6 +22,7 @@ import { duplicateLineItem, isBlankLine, lineFitsLimits } from '@/domain/lines'
 import { computeTotals } from '@/domain/totals'
 import { requestPersistentStorage } from '@/storage/db'
 import { loadCurrentInvoice, saveCurrentInvoice } from '@/storage/invoiceRepository'
+import { useAssetsStore, type HeldImage } from './assets'
 
 /**
  * The invoice being edited: the single source of truth in memory (PLAN.md §5.1).
@@ -56,11 +63,18 @@ export interface RemovedLine {
   replacementId: string | null
 }
 
+/** What removeLogo took out, so restoreLogo can put it back. */
+export interface RemovedLogo {
+  side: PartySide
+  image: HeldImage
+}
+
 function isQuotaError(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'QuotaExceededError'
 }
 
 export const useInvoiceStore = defineStore('invoice', () => {
+  const assets = useAssetsStore()
   // A placeholder until load() finishes; the sheet is not shown before then.
   const invoice = ref<Invoice>(createBlankInvoice())
   const loadState = ref<LoadState>('loading')
@@ -91,6 +105,13 @@ export const useInvoiceStore = defineStore('invoice', () => {
   let loading: Promise<void> | null = null
   let inFlight: Promise<void> | null = null
   let persistenceRequested = false
+  /**
+   * The revision of the last change to the invoice's images, and the saved revision
+   * the last sweep followed. A sweep is due when an image changed after that: one
+   * removed during a save is still in the record that save wrote.
+   */
+  let imagesChangedAt = 0
+  let sweptAfter = 0
 
   /** Restores the last invoice (PLAN.md §5.3). Safe to call more than once. */
   function load(): Promise<void> {
@@ -105,13 +126,36 @@ export const useInvoiceStore = defineStore('invoice', () => {
         console.error('Invoice storage is unavailable', error)
         storageIssue.value = 'unavailable'
       }
+      // The images load before the sheet shows, so they never pop in afterwards.
+      const repaired = restored !== null && (await loadImages(restored))
       // A first visit starts blank and stores nothing until the first change.
       invoice.value = restored ?? createBlankInvoice()
-      revision.value = 0
+      revision.value = repaired ? 1 : 0
       savedRevision.value = 0
       loadState.value = 'ready'
+      // Clears images left behind if the page closed before a removal was saved.
+      if (canPersist.value) void sweepImages()
     })()
     return loading
+  }
+
+  /**
+   * Reads the invoice's images. One that is missing or damaged is dropped from the
+   * invoice, so the sheet never offers to remove a logo it cannot show. Returns whether
+   * the invoice changed. If storage fails here, the references are kept for next time.
+   */
+  async function loadImages(restored: Invoice): Promise<boolean> {
+    try {
+      const missing = await assets.load(referencedAssetIds(restored))
+      return dropMissingImages(restored, new Set(missing))
+    } catch (error) {
+      console.error('Reading the invoice images failed', error)
+      return false
+    }
+  }
+
+  function sweepImages(): Promise<void> {
+    return assets.sweep(() => referencedAssetIds(invoice.value))
   }
 
   /** Writes the invoice if it has unsaved changes. Saves never overlap. */
@@ -129,6 +173,11 @@ export const useInvoiceStore = defineStore('invoice', () => {
         await saveCurrentInvoice(invoice.value)
         savedRevision.value = target
         saveError.value = null
+        // Images the saved invoice no longer uses are deleted now that it is stored.
+        if (imagesChangedAt > sweptAfter) {
+          sweptAfter = target
+          void sweepImages()
+        }
         if (!persistenceRequested) {
           persistenceRequested = true
           void requestPersistentStorage()
@@ -293,6 +342,67 @@ export const useInvoiceStore = defineStore('invoice', () => {
     })
   }
 
+  /** Frees an image's memory once nothing on the invoice shows it. */
+  function releaseIfUnused(id: string): void {
+    if (!referencedAssetIds(invoice.value).includes(id)) assets.release(id)
+  }
+
+  function attachLogo(side: PartySide, id: string): void {
+    const previous = invoice.value[side].logoAssetId
+    change((draft) => {
+      draft[side].logoAssetId = id
+    })
+    imagesChangedAt = revision.value
+    if (previous !== null && previous !== id) releaseIfUnused(previous)
+  }
+
+  async function storeLogo(
+    side: PartySide,
+    image: PreparedImage | HeldImage,
+  ): Promise<ImageSaveResult> {
+    try {
+      await assets.add(image, {
+        persist: canPersist.value,
+        attach: (id) => attachLogo(side, id),
+      })
+      return 'ok'
+    } catch (error) {
+      console.error('Storing the logo failed', error)
+      return isQuotaError(error) ? 'storageFull' : 'failed'
+    }
+  }
+
+  /**
+   * Adds a logo, or replaces the one there is (PLAN.md §4.4). The old image is deleted
+   * from storage once the invoice without it is saved. If the image cannot be stored,
+   * the invoice is left as it was.
+   */
+  function setLogo(side: PartySide, image: PreparedImage): Promise<ImageSaveResult> {
+    return storeLogo(side, image)
+  }
+
+  /**
+   * Removes a logo. Its image stays in memory for restoreLogo and is deleted from
+   * storage once the invoice without it is saved. Returns null when there is no logo
+   * to remove.
+   */
+  function removeLogo(side: PartySide): RemovedLogo | null {
+    const id = invoice.value[side].logoAssetId
+    if (id === null) return null
+    const image = assets.hold(id)
+    change((draft) => {
+      draft[side].logoAssetId = null
+    })
+    imagesChangedAt = revision.value
+    releaseIfUnused(id)
+    return image ? { side, image } : null
+  }
+
+  /** Undoes removeLogo, storing the image again if it has been deleted meanwhile. */
+  function restoreLogo(removed: RemovedLogo): Promise<ImageSaveResult> {
+    return storeLogo(removed.side, removed.image)
+  }
+
   return {
     invoice,
     totals,
@@ -320,5 +430,8 @@ export const useInvoiceStore = defineStore('invoice', () => {
     duplicateLine,
     removeLine,
     restoreLine,
+    setLogo,
+    removeLogo,
+    restoreLogo,
   }
 })

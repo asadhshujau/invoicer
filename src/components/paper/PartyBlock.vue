@@ -3,8 +3,9 @@ import { computed, useId } from 'vue'
 import EditableMultiline from '@/components/fields/EditableMultiline.vue'
 import EditableText from '@/components/fields/EditableText.vue'
 import { useInvoiceStore, type PartySide } from '@/stores/invoice'
+import LogoSlot from './LogoSlot.vue'
 
-// The seller ("From") or the buyer ("Bill to"). The logo slot arrives in Phase 4.
+// The seller ("From") or the buyer ("Bill to"), with the party's logo on top.
 const props = defineProps<{ side: PartySide }>()
 
 const store = useInvoiceStore()
@@ -22,6 +23,7 @@ const tinId = useId()
 
 <template>
   <section :aria-labelledby="headingId" class="flex flex-col">
+    <LogoSlot :side="side" class="mb-3" />
     <h2
       :id="headingId"
       class="mb-1 text-sheet-xs font-medium tracking-[0.12em] text-ink-muted uppercase"
