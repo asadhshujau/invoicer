@@ -89,7 +89,7 @@ export interface NextInvoiceOptions {
  * the previous one whatever else is kept, so numbers are not reused.
  * With keepDetails, it keeps the seller (with their logo), the signature, the currency,
  * GST and service-charge settings, payment details, terms and appearance; the title
- * follows the kept GST setting. With keepClient, it keeps the client (with their logo).
+ * follows the kept GST setting. With keepClient, it keeps the client's details.
  * Everything else starts blank: lines, payments, notes, reference, discount, charges
  * without GST, the exchange rate and the payment terms. Nothing is shared with
  * `previous`.
@@ -99,7 +99,7 @@ export function createNextInvoice(
   { keepDetails, keepClient, now = new Date() }: NextInvoiceOptions,
 ): Invoice {
   const next = createBlankInvoice({ now, number: nextInvoiceNumber(previous.number) })
-  if (keepClient) next.to = { ...previous.to }
+  if (keepClient) next.to = { ...previous.to, logoAssetId: null }
   if (!keepDetails) return next
 
   const gst = previous.gst && { ...previous.gst }

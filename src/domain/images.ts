@@ -131,6 +131,18 @@ export function referencedAssetIds(invoice: Invoice): string[] {
 }
 
 /**
+ * Clears a client logo (PLAN.md §4.4): only the seller has one. The stored shape keeps
+ * the field, so invoices saved when the client could have a logo still read; this drops
+ * such a logo when one is opened or imported, and its image is then deleted like any
+ * other no longer used. Changes `invoice` in place; returns whether anything changed.
+ */
+export function dropClientLogo(invoice: Invoice): boolean {
+  if (invoice.to.logoAssetId === null) return false
+  invoice.to.logoAssetId = null
+  return true
+}
+
+/**
  * Stops the invoice referring to images that cannot be found. A signature without its
  * image goes altogether. Changes `invoice` in place; returns whether anything changed.
  */

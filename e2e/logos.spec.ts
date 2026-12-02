@@ -13,7 +13,7 @@ interface StoredImage {
 }
 
 const sheet = (page: Page) => page.getByTestId('sheet')
-const slot = (page: Page, name: 'Your logo' | 'Client logo') => page.getByRole('group', { name })
+const slot = (page: Page, name: 'Your logo') => page.getByRole('group', { name })
 const image = (group: Locator) => group.getByTestId('logo-image')
 
 async function open(page: Page) {
@@ -122,8 +122,12 @@ test('a logo is added, downscaled, stored and restored after a reload', async ({
   await page.reload()
   await expect(image(yours)).toBeVisible()
   expect(await image(yours).evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(800)
-  // The client's slot is untouched.
-  await expect(image(slot(page, 'Client logo'))).toHaveCount(0)
+})
+
+test('only the seller has a logo: the client has no slot', async ({ page }) => {
+  await open(page)
+  await expect(sheet(page).getByRole('button', { name: 'Add logo' })).toHaveCount(1)
+  await expect(page.getByRole('group', { name: 'Client logo' })).toHaveCount(0)
 })
 
 test('replacing a logo deletes the old image from storage', async ({ page }) => {
@@ -151,51 +155,32 @@ test('replacing a logo deletes the old image from storage', async ({ page }) => 
 
 test('removing a logo can be undone, and otherwise deletes the image', async ({ page }) => {
   await open(page)
-  const client = slot(page, 'Client logo')
-  await pickFile(client, 'Add logo', {
-    name: 'client.webp',
+  const yours = slot(page, 'Your logo')
+  await pickFile(yours, 'Add logo', {
+    name: 'logo.webp',
     mimeType: 'image/webp',
     buffer: await makeImage(page, 300, 300, 'image/webp'),
   })
   await waitForSave(page)
 
-  await client.getByRole('button', { name: 'Remove' }).click()
-  await expect(image(client)).toHaveCount(0)
-  await expect(client.getByRole('button', { name: 'Add logo' })).toBeFocused()
+  await yours.getByRole('button', { name: 'Remove' }).click()
+  await expect(image(yours)).toHaveCount(0)
+  await expect(yours.getByRole('button', { name: 'Add logo' })).toBeFocused()
   await expect(page.getByTestId('toast')).toContainText('Logo removed')
   await waitForSave(page)
   await expectStoredImages(page, 0)
 
   await page.getByTestId('toast').getByRole('button', { name: 'Undo' }).click()
-  await expect(image(client)).toBeVisible()
+  await expect(image(yours)).toBeVisible()
   await waitForSave(page)
   await expectStoredImages(page, 1)
 
-  await client.getByRole('button', { name: 'Remove' }).click()
+  await yours.getByRole('button', { name: 'Remove' }).click()
   await waitForSave(page)
   await expectStoredImages(page, 0)
   await page.reload()
-  await expect(client.getByRole('button', { name: 'Add logo' })).toBeVisible()
-  await expect(image(client)).toHaveCount(0)
-})
-
-test('both parties keep their own logos', async ({ page }) => {
-  await open(page)
-  await pickFile(slot(page, 'Your logo'), 'Add logo', {
-    name: 'a.png',
-    mimeType: 'image/png',
-    buffer: await makeImage(page, 100, 50),
-  })
-  await pickFile(slot(page, 'Client logo'), 'Add logo', {
-    name: 'b.png',
-    mimeType: 'image/png',
-    buffer: await makeImage(page, 60, 60),
-  })
-  await waitForSave(page)
-  await expectStoredImages(page, 2)
-  await page.reload()
-  await expect(image(slot(page, 'Your logo'))).toHaveAttribute('width', '100')
-  await expect(image(slot(page, 'Client logo'))).toHaveAttribute('width', '60')
+  await expect(yours.getByRole('button', { name: 'Add logo' })).toBeVisible()
+  await expect(image(yours)).toHaveCount(0)
 })
 
 test('a file that is not a usable image gets a plain message', async ({ page }) => {
@@ -240,10 +225,6 @@ test('logo buttons are thumb-sized on a phone', async ({ page, isMobile }) => {
     const box = await yours.getByRole('button', { name }).boundingBox()
     expect(box?.height).toBeGreaterThanOrEqual(44)
   }
-  const box = await slot(page, 'Client logo')
-    .getByRole('button', { name: 'Add logo' })
-    .boundingBox()
-  expect(box?.height).toBeGreaterThanOrEqual(44)
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   )
@@ -271,19 +252,21 @@ test('on a computer, an image can be dropped on the slot or pasted into it', asy
   }, png)
   await expect(image(slot(page, 'Your logo'))).toBeVisible()
 
-  const add = slot(page, 'Client logo').getByRole('button', { name: 'Add logo' })
-  await add.focus()
-  await add.evaluate((button, data) => {
+  // Pasting while Replace logo has focus replaces it.
+  const pasted = (await makeImage(page, 90, 30)).toString('base64')
+  const replace = slot(page, 'Your logo').getByRole('button', { name: 'Replace logo' })
+  await replace.focus()
+  await replace.evaluate((button, data) => {
     const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
     const transfer = new DataTransfer()
     transfer.items.add(new File([bytes], 'pasted.png', { type: 'image/png' }))
     button.dispatchEvent(
       new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }),
     )
-  }, png)
-  await expect(image(slot(page, 'Client logo'))).toBeVisible()
+  }, pasted)
+  await expect(image(slot(page, 'Your logo'))).toHaveAttribute('width', '90')
   await waitForSave(page)
-  await expectStoredImages(page, 2)
+  await expectStoredImages(page, 1)
 })
 
 test('the logo prints, its buttons and an empty slot do not', async ({ page }) => {
@@ -299,7 +282,6 @@ test('the logo prints, its buttons and an empty slot do not', async ({ page }) =
   const printed = page.locator('[data-print-root]')
   await expect(sheet(page)).toBeHidden()
   await expect(printed.getByRole('img', { name: 'Your logo' })).toBeVisible()
-  await expect(printed.getByRole('img', { name: 'Client logo' })).toHaveCount(0)
   await expect(printed.getByRole('button')).toHaveCount(0)
   await expect(printed.getByText('Add logo')).toHaveCount(0)
 })

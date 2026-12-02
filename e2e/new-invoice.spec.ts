@@ -10,12 +10,11 @@ const SVG = Buffer.from(
   '<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" width="120" height="40"><rect width="120" height="40" fill="#0e7490"/></svg>',
 )
 
-const slot = (page: Page, name: 'Your logo' | 'Client logo') => page.getByRole('group', { name })
-const logo = (page: Page, name: 'Your logo' | 'Client logo') =>
-  slot(page, name).getByTestId('logo-image')
+const slot = (page: Page, name: 'Your logo') => page.getByRole('group', { name })
+const logo = (page: Page, name: 'Your logo') => slot(page, name).getByTestId('logo-image')
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Start a new invoice?' })
 
-async function addLogo(page: Page, name: 'Your logo' | 'Client logo') {
+async function addLogo(page: Page, name: 'Your logo') {
   const chooser = page.waitForEvent('filechooser')
   await slot(page, name).getByRole('button', { name: 'Add logo' }).click()
   await (await chooser).setFiles({ name: 'logo.svg', mimeType: 'image/svg+xml', buffer: SVG })
@@ -57,10 +56,9 @@ async function storedCounts(page: Page) {
   })
 }
 
-async function startWithLogos(page: Page) {
+async function startWithLogo(page: Page) {
   await openWith(page)
   await addLogo(page, 'Your logo')
-  await addLogo(page, 'Client logo')
   await waitForSave(page)
 }
 
@@ -68,7 +66,7 @@ test('New keeps my business details by default and advances the number', async (
   page,
   isMobile,
 }) => {
-  await startWithLogos(page)
+  await startWithLogo(page)
   await openNewDialog(page, isMobile)
   await expect(
     dialog(page).getByRole('checkbox', { name: 'Keep my business details' }),
@@ -86,7 +84,6 @@ test('New keeps my business details by default and advances the number', async (
   await expect(page.getByLabel('Client name')).toHaveValue('')
   await expect(page.getByLabel('Description, line 1')).toHaveValue('')
   await expect(logo(page, 'Your logo')).toBeVisible()
-  await expect(logo(page, 'Client logo')).toHaveCount(0)
   await expect(page.getByTestId('toast')).toContainText('New invoice started')
 
   // Once the undo has gone, only the new invoice and the logo it kept are stored.
@@ -101,7 +98,7 @@ test('New without keeping details clears everything but still advances the numbe
   page,
   isMobile,
 }) => {
-  await startWithLogos(page)
+  await startWithLogo(page)
   await openNewDialog(page, isMobile)
   await dialog(page).getByRole('checkbox', { name: 'Keep my business details' }).uncheck()
   await dialog(page).getByRole('button', { name: 'Start new invoice' }).click()
@@ -110,7 +107,6 @@ test('New without keeping details clears everything but still advances the numbe
   await expect(page.getByLabel('Your business name')).toHaveValue('')
   await expect(page.getByLabel('Client name')).toHaveValue('')
   await expect(logo(page, 'Your logo')).toHaveCount(0)
-  await expect(logo(page, 'Client logo')).toHaveCount(0)
 
   await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 15_000 })
   await expect.poll(() => storedCounts(page)).toEqual({ invoices: 1, images: 0 })
@@ -123,7 +119,7 @@ test('Keep client details starts another invoice to the same client', async ({
   page,
   isMobile,
 }) => {
-  await startWithLogos(page)
+  await startWithLogo(page)
   await openNewDialog(page, isMobile)
   await dialog(page).getByRole('checkbox', { name: 'Keep client details' }).check()
   await expect(dialog(page)).toContainText('The lines, payments and notes are cleared')
@@ -134,18 +130,17 @@ test('Keep client details starts another invoice to the same client', async ({
   await expect(page.getByLabel('Client address')).toHaveValue('H. Sunrise\nMalé')
   await expect(page.getByLabel('Your business name')).toHaveValue('Coral Reef Studio Pvt Ltd')
   await expect(page.getByLabel('Description, line 1')).toHaveValue('')
-  await expect(logo(page, 'Client logo')).toBeVisible()
   await expect(logo(page, 'Your logo')).toBeVisible()
 
   await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 15_000 })
-  await expect.poll(() => storedCounts(page)).toEqual({ invoices: 1, images: 2 })
+  await expect.poll(() => storedCounts(page)).toEqual({ invoices: 1, images: 1 })
   await page.reload()
   await expect(page.getByLabel('Client name')).toHaveValue('Acme Pvt Ltd')
-  await expect(logo(page, 'Client logo')).toBeVisible()
+  await expect(logo(page, 'Your logo')).toBeVisible()
 })
 
 test('Undo puts the previous invoice back in full, logos included', async ({ page, isMobile }) => {
-  await startWithLogos(page)
+  await startWithLogo(page)
   await openNewDialog(page, isMobile)
   await dialog(page).getByRole('checkbox', { name: 'Keep my business details' }).uncheck()
   await dialog(page).getByRole('button', { name: 'Start new invoice' }).click()
@@ -158,13 +153,12 @@ test('Undo puts the previous invoice back in full, logos included', async ({ pag
   await expect(page.getByLabel('Client name')).toHaveValue('Acme Pvt Ltd')
   await expect(page.getByLabel('Description, line 1')).toHaveValue('Service item 1')
   await expect(logo(page, 'Your logo')).toBeVisible()
-  await expect(logo(page, 'Client logo')).toBeVisible()
 
   await waitForSave(page)
-  await expect.poll(() => storedCounts(page)).toEqual({ invoices: 1, images: 2 })
+  await expect.poll(() => storedCounts(page)).toEqual({ invoices: 1, images: 1 })
   await page.reload()
   await expect(page.getByLabel('Invoice no.')).toHaveValue('INV-0007')
-  await expect(logo(page, 'Client logo')).toBeVisible()
+  await expect(logo(page, 'Your logo')).toBeVisible()
 })
 
 test('Cancel leaves the invoice as it was', async ({ page, isMobile }) => {

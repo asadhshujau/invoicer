@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
-  IMAGE_LIMITS,
   checkImageDimensions,
   checkImageFile,
+  dropClientLogo,
   dropMissingImages,
+  IMAGE_LIMITS,
   isImageMime,
   referencedAssetIds,
   scaledSize,
@@ -121,6 +122,18 @@ describe('referencedAssetIds', () => {
     invoice.to.logoAssetId = 'b'
     invoice.signature = { assetId: 'a', signerName: '' }
     expect(referencedAssetIds(invoice)).toEqual(['a', 'b'])
+  })
+})
+
+describe('dropClientLogo', () => {
+  it('clears a client logo and leaves the seller alone', () => {
+    const invoice = invoiceWith()
+    invoice.from.logoAssetId = 'mine'
+    invoice.to.logoAssetId = 'theirs'
+    expect(dropClientLogo(invoice)).toBe(true)
+    expect(invoice.to.logoAssetId).toBeNull()
+    expect(invoice.from.logoAssetId).toBe('mine')
+    expect(dropClientLogo(invoice)).toBe(false)
   })
 })
 

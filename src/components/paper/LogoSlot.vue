@@ -5,28 +5,27 @@ import { useImageFile } from '@/composables/useImageFile'
 import { useIsPaged } from '@/composables/useSheetMode'
 import { IMAGE_MIME_TYPES } from '@/domain/images'
 import { useAssetsStore } from '@/stores/assets'
-import { useInvoiceStore, type PartySide } from '@/stores/invoice'
+import { useInvoiceStore } from '@/stores/invoice'
 import { sheetAddButtonClass, sheetButtonClass as buttonClass } from './sheetControls'
 import { useUiStore } from '@/stores/ui'
 
-// A party's logo with explicit buttons (PLAN.md §4.4): Add logo, which reads Replace
+// The seller's logo with explicit buttons (PLAN.md §4.4; the client has none): Add logo, which reads Replace
 // logo once there is one, and Remove, shown only then. On a phone, Add offers the
 // gallery or the camera. On a computer an image can also be dropped on the slot, or
 // pasted while one of its buttons has focus. The buttons and the empty slot are
 // never exported: the paged view shows the logo alone, or nothing.
-const props = defineProps<{ side: PartySide }>()
 
 const store = useInvoiceStore()
 const assets = useAssetsStore()
 const ui = useUiStore()
 
 const paged = useIsPaged()
-const name = computed(() => (props.side === 'from' ? 'Your logo' : 'Client logo'))
-const logo = computed(() => assets.get(store.invoice[props.side].logoAssetId))
+const name = 'Your logo'
+const logo = computed(() => assets.get(store.invoice.from.logoAssetId))
 
 const { busy, message, acceptFile, report } = useImageFile({
   noun: 'logo',
-  save: (image) => store.setLogo(props.side, image),
+  save: (image) => store.setLogo(image),
 })
 
 const input = useTemplateRef<HTMLInputElement>('input')
@@ -47,7 +46,7 @@ async function onPicked(): Promise<void> {
 
 async function remove(): Promise<void> {
   message.value = null
-  const removed = store.removeLogo(props.side)
+  const removed = store.removeLogo()
   if (removed) {
     ui.offerUndo('Logo removed', () => void store.restoreLogo(removed).then(report))
   }
@@ -100,7 +99,6 @@ const imageClass =
     role="group"
     :aria-label="name"
     :aria-busy="busy"
-    :data-logo="side"
     :class="[
       'flex flex-col items-start gap-1 rounded-[0.5em]',
       dragging && 'ring-2 ring-sheet-focus ring-offset-4 ring-offset-paper',

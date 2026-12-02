@@ -35,7 +35,7 @@ const options = [
   {
     key: 'keepClient',
     label: 'Keep client details',
-    hint: 'For another invoice to the same client: their name, address, TIN, contact details and logo.',
+    hint: 'For another invoice to the same client: their name, address, TIN and contact details.',
     hintId: useId(),
     testId: 'keep-client',
   },

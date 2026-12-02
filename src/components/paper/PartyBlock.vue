@@ -6,7 +6,7 @@ import { useIsPaged } from '@/composables/useSheetMode'
 import { useInvoiceStore, type PartySide } from '@/stores/invoice'
 import LogoSlot from './LogoSlot.vue'
 
-// The seller ("From") or the buyer ("Bill to"), with the party's logo on top. In the
+// The seller ("From"), with their logo on top, or the client ("Bill to"). In the
 // paged view a party with nothing filled in is left out, and so is an empty TIN.
 const props = defineProps<{ side: PartySide }>()
 
@@ -30,7 +30,7 @@ const tinId = useId()
 
 <template>
   <section v-if="!paged || hasContent" :aria-labelledby="headingId" class="flex flex-col">
-    <LogoSlot :side="side" class="mb-3" />
+    <LogoSlot v-if="side === 'from'" class="mb-3" />
     <h2
       :id="headingId"
       class="mb-1 text-sheet-xs font-medium tracking-[0.12em] text-ink-muted uppercase"

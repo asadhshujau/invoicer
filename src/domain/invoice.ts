@@ -21,6 +21,7 @@ export interface Party {
   tin: string
   email: string
   phone: string
+  /** The seller's logo. Always null for the client (see dropClientLogo). */
   logoAssetId: string | null
 }
 

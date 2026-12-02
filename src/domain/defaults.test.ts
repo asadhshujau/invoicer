@@ -154,11 +154,11 @@ describe('createNextInvoice', () => {
   })
 
   describe('keeping client details', () => {
-    it('keeps the client and their logo, and clears the rest of the invoice', () => {
+    it('keeps the client, never a client logo, and clears the rest of the invoice', () => {
       const old = previous()
       const next = createNextInvoice(old, { keepDetails: true, keepClient: true, now: LATER })
-      expect(next.to).toEqual(old.to)
-      expect(next.to.logoAssetId).toBe('client-logo')
+      // Only the seller has a logo; an old record's client logo is not carried over.
+      expect(next.to).toEqual({ ...old.to, logoAssetId: null })
       expect(next.to).not.toBe(old.to)
       expect(next.from).toEqual(old.from)
       expect(next.items[0]).toMatchObject({ description: '', unitPriceMinor: 0 })
@@ -171,7 +171,7 @@ describe('createNextInvoice', () => {
     it('can keep the client without my business details', () => {
       const old = previous()
       const next = createNextInvoice(old, { keepDetails: false, keepClient: true, now: LATER })
-      expect(next.to).toEqual(old.to)
+      expect(next.to).toEqual({ ...old.to, logoAssetId: null })
       expect(next.from).toEqual(createBlankInvoice().from)
       expect(next.currency).toBe('MVR')
       expect(next.appearance).toEqual(createBlankInvoice().appearance)

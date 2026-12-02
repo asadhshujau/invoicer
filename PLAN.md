@@ -1,11 +1,13 @@
 # Invoicer — Implementation Plan
 
 **Status:** Approved 2026-12-02. Implementation starts at Phase 0.
-**Last updated:** 2026-12-02 (revision 18)
+**Last updated:** 2026-12-03 (revision 19)
 **Repository:** `git@github.com:asadhshujau/invoicer.git`
 **Site:** `https://invoicer.shujau.dev` (GitHub Pages, DNS on Cloudflare)
 
 A beautiful, local-first invoice maker. No login, no server. The invoice sheet on screen is the editor and is also exactly what gets exported to PDF.
+
+Revision 19 changes: only the seller has a logo; the client's logo slot is removed, as you decided on 2026-12-03 (§1, §2, §4.3, §4.4, §4.8, §8). An invoice saved with a client logo opens without it, and the image is deleted.
 
 Revision 18 changes: New gets a second checkbox, **Keep client details**, unticked by default, for another invoice to the same client. Payment terms are not carried over, as you confirmed (§2, §4.8).
 
@@ -45,7 +47,7 @@ Revision 5 changes: English only (all Dhivehi-related decisions removed). Androi
 - Create and edit **one invoice at a time**, directly on the invoice sheet.
 - **Always restore the last edited invoice** when the app is opened again.
 - **New invoice** clears the old data (with the option to keep the sender's business details).
-- **Logos for both parties** with explicit Add / Remove buttons.
+- **The seller's logo** with explicit Add / Remove buttons.
 - **Maldives GST** data on the invoice: TINs, "Tax Invoice" title, GST rate and amount, zero-rated and exempt lines. Optional, and never enforced.
 - **MVR and USD**, defaulting to MVR.
 - **Payments:** record partial payments, show the balance due, and stamp the invoice **PAID** when it is settled.
@@ -82,6 +84,7 @@ Revision 5 changes: English only (all Dhivehi-related decisions removed). Androi
 | Hosting | **GitHub Pages at `invoicer.shujau.dev`**, deployed by a GitHub Actions workflow. |
 | Primary device | **Android phone (Chrome).** Designed and tested phone-first in every phase. iPhone is dealt with later. |
 | Language | **English only.** |
+| Logos | **The seller's logo only.** The client has no logo: the person making the invoice should not have to find the client's. Decided 2026-12-03, replacing logos for both parties. |
 | Extras in v1 | Accent colour + templates, backup file export/import, signature, dark mode, partial payments, drag-and-drop row reordering, offline / installable app. |
 | Small extras in v1 | Auto-numbering, payment-terms presets, undo on destructive actions, keyboard shortcuts. |
 
@@ -212,7 +215,7 @@ Every text on the sheet is editable in place: it looks like finished text, shows
 | --- | --- |
 | Header | Document title, invoice number, invoice date, payment terms, due date, reference / PO number (optional) |
 | From (seller) | Logo, business name, address (multi-line), TIN (optional), email, phone |
-| Bill to (buyer) | Logo, name, address (multi-line), TIN (optional), email, phone |
+| Bill to (buyer) | Name, address (multi-line), TIN (optional), email, phone. No logo (§4.4). |
 | Line items | Description, optional detail line, quantity, unit price (excluding GST), GST treatment, amount (calculated) |
 | Totals | Subtotal, discount, service charge, GST, charges without GST, **Total**, amount paid, **Balance due** (see §4.5 and §4.6) |
 | Footer | Notes, payment details (bank account etc.), terms, signature |
@@ -226,9 +229,9 @@ Line items:
 - At least one row always exists.
 - Numbers are right-aligned with tabular figures; money inputs accept what people type (`1,200.50`, `1200.5`) and format on blur.
 
-### 4.4 Logos (both parties)
+### 4.4 Logo (the seller's)
 
-Each party has a logo slot with two explicit buttons:
+The seller's party block has a logo slot with two explicit buttons. The client has no logo (§2):
 
 - **Add logo** — opens the file picker. If a logo is already there, the button reads **Replace logo** and picking a file replaces it.
 - **Remove** — removes the logo. Only shown when a logo exists. Followed by an undo toast.
@@ -239,7 +242,8 @@ Details:
 - Raster images are downscaled to a maximum of 800 px on the longest side before storing.
 - On a computer, dropping an image onto the slot, or pasting one while a slot button has focus, also works, as a bonus; the buttons remain the primary path.
 - The buttons and the empty slot never appear in the PDF.
-- Each logo sits at the top of its party block, so on a computer the seller's logo is top-left, across from the title.
+- The logo sits at the top of the seller's block, so on a computer it is top-left, across from the title.
+- Invoices saved while the client could have a logo still read: the stored shape keeps the field. Such a logo is dropped when the invoice is opened or a backup is imported, and its image is deleted once the invoice is saved without it.
 - The type is read from the file's own bytes, not its name. Photos come out upright. Images within 800 px, and SVGs, are kept as they are; larger ones are re-saved in their own format (PNG where the browser cannot write WebP). Images over 50 megapixels are refused, so a phone never runs out of memory decoding one.
 - If the image cannot be stored (for example, the device is out of space), the logo stays as it was and the slot says why.
 
@@ -326,9 +330,9 @@ Choosing **New** opens a confirm dialog:
 
 - Explains that the current invoice will be cleared.
 - Checkbox **Keep my business details** (ticked by default): seller name, address, TIN, contact, seller logo, signature, currency, GST and service-charge settings, payment details, terms, template, accent colour, page size.
-- Checkbox **Keep client details** (unticked by default), for another invoice to the same client: the buyer's name, address, TIN, contact and logo.
+- Checkbox **Keep client details** (unticked by default), for another invoice to the same client: the buyer's name, address, TIN and contact.
 - Link **Download a backup first** (added with backup in Phase 8).
-- On confirm: line items, payments, notes, reference and charges are always cleared, and so are the buyer details and logo unless Keep client details is ticked; the invoice date becomes today; the invoice number advances (`INV-0007` → `INV-0008`).
+- On confirm: line items, payments, notes, reference and charges are always cleared, and so are the buyer details unless Keep client details is ticked; the invoice date becomes today; the invoice number advances (`INV-0007` → `INV-0008`).
 - With both boxes unticked, everything is cleared back to a blank invoice. The invoice number still advances, so numbers are not reused by accident. The two boxes are independent: the client can be kept without the business details.
 - An **Undo** toast is available for about 10 seconds and restores the previous invoice in full.
 - Anything not in the list above starts as on a blank invoice even when the box is ticked: payment terms go back to Due on receipt (confirmed: they are not carried over), and the exchange rate, discount and title are reset (the title follows the kept GST setting).
@@ -419,7 +423,7 @@ interface Invoice {
 
 interface Party {
   name: string; address: string; tin: string; email: string; phone: string
-  logoAssetId: string | null
+  logoAssetId: string | null   // the seller's logo; always null for the client (§4.4)
 }
 
 interface LineItem {
@@ -596,7 +600,7 @@ Each phase ends with typecheck, lint and tests passing, a check in a real browse
 | 1 | Domain core | Types, defaults, money math, currency table, GST and totals, payments, numbering, dates, checklist, schema | Unit tests cover rounding at .5, discount + service charge + GST ordering, GST on service charge on and off, mixed standard / zero-rated / exempt lines, payments and status, MVR equivalent, numbering edge cases |
 | 2 | Persistence | IndexedDB layer, repositories, invoice store, autosave, startup restore, migrations scaffold, storage-unavailable fallback | Reloading the page restores the exact state; tests run against `fake-indexeddb` |
 | 3 | Sheet editor | Phone layout first (top bar, bottom action bar, line-item cards, settings bottom sheet), then the desktop layout. Editable fields, header, both parties with TIN, line items with GST treatment, totals, notes — Classic template; save indicator; currency and GST settings | A complete invoice can be typed in comfortably with one thumb on a phone, and survives reload |
-| 4 | Logos | Image pipeline (validate, downscale, store), logo slots with Add / Replace / Remove for both parties | Logos persist across reload; replace and remove clean up storage |
+| 4 | Logos | Image pipeline (validate, downscale, store), logo slots with Add / Replace / Remove for both parties (the client's was removed in revision 19) | Logos persist across reload; replace and remove clean up storage |
 | 5 | PDF export | Paged view and pagination, phone Preview, PDF file with Save to phone and Share, print view for computers, filename, page size, one-time hint | Tests confirm one page for a short invoice and clean breaks for a 40-line one, with no edit controls, in both the PDF file and the print view. **Checked by hand in Chrome on an Android phone**: the PDF saves to Downloads, opens correctly, and can be attached or shared in WhatsApp, Viber and Telegram (*done 2026-12-02*, from the test build). Then desktop Chrome, Safari, Firefox. The same check from the installed app is made in Phase 10, once there is a manifest to install from |
 | 6 | Payments + Paid | Payments block, amount paid, balance due, Mark as paid / unpaid, PAID stamp | Partial and full payment flows behave as in §4.6; stamp appears in the PDF only when settled |
 | 7 | New invoice | Confirm dialog, keep-details and keep-client logic, auto-numbering, undo | Every checkbox combination behaves as in §4.8; undo restores everything including images |
@@ -614,7 +618,7 @@ Each phase ends with typecheck, lint and tests passing, a check in a real browse
 
 ## 8. Acceptance checklist (v1)
 
-- [ ] Opening the app shows the last edited invoice exactly as it was left, including logos, signature and payments.
+- [ ] Opening the app shows the last edited invoice exactly as it was left, including the logo, signature and payments.
 - [ ] First visit shows a blank, inviting invoice in MVR with GST at 8%, today's date and `INV-0001`.
 - [ ] Every field on the sheet is editable in place and saved automatically.
 - [ ] Line items can be added, duplicated, deleted, and reordered by drag, touch and keyboard; totals are always correct.
@@ -622,7 +626,7 @@ Each phase ends with typecheck, lint and tests passing, a check in a real browse
 - [ ] GST: 8% (default), No GST, 17% and custom all work; zero-rated and exempt lines are excluded from GST and shown separately; discount, service charge, the GST-on-service-charge switch and no-GST charges compute as in §4.5.
 - [ ] Any invoice can be exported, whatever GST details are filled in or left empty.
 - [ ] Both parties have a TIN field, and the GST checklist reflects what is not filled in.
-- [ ] Both parties can Add, Replace and Remove a logo with explicit buttons.
+- [ ] The seller can Add, Replace and Remove a logo with explicit buttons; the client has no logo.
 - [ ] Partial payments reduce the balance due; settling the invoice shows the PAID stamp on screen and in the PDF.
 - [ ] On a phone, Save PDF puts a PDF file in Downloads in one step, with no print screen; it matches the Preview, is sharp when zoomed and printed, and can be attached or shared in WhatsApp, Viber and Telegram.
 - [ ] On a computer, Export PDF opens the print view; saving as PDF gives the same pages with real text.

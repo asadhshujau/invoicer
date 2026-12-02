@@ -11,6 +11,7 @@ import {
 import { createExampleInvoice } from '@/domain/example'
 import { DEFAULT_SERVICE_CHARGE, gstForPreset, titleAfterGstChange } from '@/domain/gst'
 import {
+  dropClientLogo,
   dropMissingImages,
   referencedAssetIds,
   type ImageSaveResult,
@@ -101,8 +102,8 @@ export interface RemovedExtraCharge {
   index: number
 }
 
-/** Where an image sits: a party's logo, or the signature. */
-export type ImageSlot = PartySide | 'signature'
+/** Where an image sits: the seller's logo, or the signature. */
+export type ImageSlot = 'logo' | 'signature'
 
 /** An image taken out of its slot, with the signer's name for a signature. */
 export interface RemovedImage {
@@ -113,7 +114,6 @@ export interface RemovedImage {
 
 /** What removeLogo took out, so restoreLogo can put it back. */
 export interface RemovedLogo {
-  side: PartySide
   image: HeldImage
 }
 
@@ -192,11 +192,16 @@ export const useInvoiceStore = defineStore('invoice', () => {
         console.error('Invoice storage is unavailable', error)
         storageIssue.value = 'unavailable'
       }
+      // Only the seller has a logo: a client logo from an older invoice is dropped, and
+      // saved without it, so its image is cleared too.
+      const withoutClientLogo = restored !== null && dropClientLogo(restored)
       // The images load before the sheet shows, so they never pop in afterwards.
-      const repaired = restored !== null && (await loadImages(restored))
+      const repaired = (restored !== null && (await loadImages(restored))) || withoutClientLogo
       // A first visit starts blank and stores nothing until the first change.
       invoice.value = restored ?? createBlankInvoice()
       revision.value = repaired ? 1 : 0
+      // The dropped client logo's image goes once the invoice without it is saved.
+      if (withoutClientLogo) imagesChangedAt = revision.value
       savedRevision.value = 0
       loadState.value = 'ready'
       // Clears what a page that closed too soon left behind: images whose removal was
@@ -604,11 +609,11 @@ export const useInvoiceStore = defineStore('invoice', () => {
     if (!referencedAssetIds(invoice.value).includes(id)) assets.release(id)
   }
 
-  /** Where an image goes on the invoice: a party's logo, or the signature. */
+  /** Where an image goes on the invoice: the seller's logo, or the signature. */
   function imageIdIn(slot: ImageSlot): string | null {
     return slot === 'signature'
       ? (invoice.value.signature?.assetId ?? null)
-      : invoice.value[slot].logoAssetId
+      : invoice.value.from.logoAssetId
   }
 
   /**
@@ -621,7 +626,7 @@ export const useInvoiceStore = defineStore('invoice', () => {
       if (slot === 'signature') {
         draft.signature = { assetId: id, signerName: draft.signature?.signerName ?? signerName }
       } else {
-        draft[slot].logoAssetId = id
+        draft.from.logoAssetId = id
       }
     })
     imagesChangedAt = revision.value
@@ -657,7 +662,7 @@ export const useInvoiceStore = defineStore('invoice', () => {
     const signerName = invoice.value.signature?.signerName ?? ''
     change((draft) => {
       if (slot === 'signature') draft.signature = null
-      else draft[slot].logoAssetId = null
+      else draft.from.logoAssetId = null
     })
     imagesChangedAt = revision.value
     releaseIfUnused(id)
@@ -665,23 +670,23 @@ export const useInvoiceStore = defineStore('invoice', () => {
   }
 
   /**
-   * Adds a logo, or replaces the one there is (PLAN.md §4.4). The old image is deleted
-   * from storage once the invoice without it is saved. If the image cannot be stored,
-   * the invoice is left as it was.
+   * Adds the seller's logo, or replaces the one there is (PLAN.md §4.4); the client has
+   * none. The old image is deleted from storage once the invoice without it is saved. If
+   * the image cannot be stored, the invoice is left as it was.
    */
-  function setLogo(side: PartySide, image: PreparedImage): Promise<ImageSaveResult> {
-    return storeImage(side, image)
+  function setLogo(image: PreparedImage): Promise<ImageSaveResult> {
+    return storeImage('logo', image)
   }
 
-  /** Removes a logo. Returns null when there is none to remove. */
-  function removeLogo(side: PartySide): RemovedLogo | null {
-    const removed = removeImage(side)
-    return removed && { side, image: removed.image }
+  /** Removes the logo. Returns null when there is none to remove. */
+  function removeLogo(): RemovedLogo | null {
+    const removed = removeImage('logo')
+    return removed && { image: removed.image }
   }
 
   /** Undoes removeLogo, storing the image again if it has been deleted meanwhile. */
   function restoreLogo(removed: RemovedLogo): Promise<ImageSaveResult> {
-    return storeImage(removed.side, removed.image)
+    return storeImage('logo', removed.image)
   }
 
   /**

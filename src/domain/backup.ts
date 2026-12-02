@@ -1,6 +1,12 @@
 import * as v from 'valibot'
 import { newId } from './ids'
-import { dropMissingImages, IMAGE_LIMITS, referencedAssetIds, sniffImageType } from './images'
+import {
+  dropClientLogo,
+  dropMissingImages,
+  IMAGE_LIMITS,
+  referencedAssetIds,
+  sniffImageType,
+} from './images'
 import type { ImageMime } from './images'
 import type { Invoice } from './invoice'
 import { SCHEMA_VERSION } from './invoice'
@@ -142,6 +148,8 @@ export function parseBackup(text: string): ParsedBackup {
   const read = readStoredInvoice(file.output.invoice)
   if (!read.ok) return { ok: false, problem: read.reason === 'newer' ? 'newer' : 'damaged' }
   const invoice = read.invoice
+  // A backup from when the client could have a logo: it is left out, quietly, as on load.
+  dropClientLogo(invoice)
 
   const images: ImageBytes[] = []
   for (const id of referencedAssetIds(invoice)) {

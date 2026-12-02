@@ -36,7 +36,7 @@ npm run e2e         # playwright
 3. **Every change autosaves.** No save button, and no state that matters lives only in a component.
 4. **What is on the sheet is what exports.** Preview, the saved PDF file and the print view all come from the one paged view (PLAN.md §5.5), so they can never differ. Controls, placeholders, hover outlines and empty optional fields never appear in it. Nothing appears in the PDF that is not on the sheet, and the other way round.
 5. **PDF export never depends on a print view on phones.** On a phone the primary action builds a PDF file and saves it to the device (PLAN.md §4.7). On a computer the primary action is the print view. Sharing starts from a direct tap; where file sharing is not supported, show Save only, never a broken button.
-6. **Logo controls are explicit buttons** for both parties: Add (reads "Replace" and replaces when a logo exists) and Remove (only shown when a logo exists). Signature follows the same pattern.
+6. **Logo controls are explicit buttons** for the seller's logo (the client has no logo): Add (reads "Replace" and replaces when a logo exists) and Remove (only shown when a logo exists). Signature follows the same pattern.
 7. **Destructive actions are confirmed or undoable**: New invoice, import backup, delete line or payment, remove image.
 8. **New invoice** follows PLAN.md §4.8 exactly, including the keep-details and keep-client checkboxes. The invoice number always advances.
 9. **The sheet is always light.** Dark mode styles the app chrome only, never the sheet or the PDF.
