@@ -18,7 +18,8 @@ export interface UndoToast {
   /** Changes with every toast, so a new one replaces the last instead of merging. */
   id: number
   message: string
-  undo: () => void
+  /** null for a toast that only tells (notify), with no Undo button. */
+  undo: (() => void) | null
   /** How long it stays on offer, in milliseconds. */
   durationMs: number
   /** Called once if the offer ends without being taken. */
@@ -45,6 +46,8 @@ export interface UndoOptions {
 
 /** How long an undo stays on offer. */
 export const UNDO_DURATION_MS = 8000
+/** How long a toast that only tells stays. */
+export const NOTICE_DURATION_MS = 5000
 /** New clears the whole invoice, so its undo stays longer (PLAN.md §4.8). */
 export const NEW_INVOICE_UNDO_MS = 10_000
 /** Long enough for screen readers to notice the live region was emptied. */
@@ -103,12 +106,22 @@ export const useUiStore = defineStore('ui', () => {
   }
 
   /**
+   * Shows a short message with no action, such as "Updated with changes from another tab".
+   * Like an undo offer, it replaces the toast showing, which ends.
+   */
+  function notify(message: string): void {
+    const previous = toast.value
+    toast.value = { id: nextToastId++, message, undo: null, durationMs: NOTICE_DURATION_MS }
+    if (previous) end(previous)
+  }
+
+  /**
    * Runs an offer's undo, once. Takes the offer itself rather than reading `toast`,
    * because the toast may already have closed by the time its button's click arrives.
    */
   function undo(offer: UndoToast): void {
     if (toast.value?.id === offer.id) toast.value = null
-    if (undone.has(offer)) return
+    if (undone.has(offer) || !offer.undo) return
     undone.add(offer)
     offer.undo()
   }
@@ -177,6 +190,7 @@ export const useUiStore = defineStore('ui', () => {
     announce,
     toast,
     offerUndo,
+    notify,
     undo,
     dismissToast,
   }

@@ -38,6 +38,7 @@ import { duplicateLineItem, isBlankLine, lineFitsLimits } from '@/domain/lines'
 import { nextInvoiceNumber } from '@/domain/numbering'
 import { createPayment, hasSettlingPayment, markAsPaid as settle } from '@/domain/payments'
 import { computeTotals } from '@/domain/totals'
+import { sameInvoice } from '@/domain/schema'
 import { requestPersistentStorage } from '@/storage/db'
 import {
   deleteStrayInvoices,
@@ -45,6 +46,7 @@ import {
   loadCurrentInvoice,
   saveCurrentInvoice,
 } from '@/storage/invoiceRepository'
+import { tabChannel } from '@/storage/tabSync'
 import { useAssetsStore, type HeldImage } from './assets'
 
 /**
@@ -145,6 +147,11 @@ export const useInvoiceStore = defineStore('invoice', () => {
   const savedRevision = ref(0)
   const saving = ref(false)
   const saveError = shallowRef<SaveError | null>(null)
+  /**
+   * Another tab has saved since this one last read or wrote the invoice, so what is shown
+   * here may be out of date (PLAN.md §4.11). refresh() catches up.
+   */
+  const stale = ref(false)
 
   const ready = computed(() => loadState.value === 'ready')
   const canPersist = computed(
@@ -204,6 +211,11 @@ export const useInvoiceStore = defineStore('invoice', () => {
       if (withoutClientLogo) imagesChangedAt = revision.value
       savedRevision.value = 0
       loadState.value = 'ready'
+      if (canPersist.value) {
+        tabChannel().onSavedElsewhere(() => {
+          stale.value = true
+        })
+      }
       // Clears what a page that closed too soon left behind: images whose removal was
       // not saved, and an invoice New replaced while its undo was still on offer.
       if (canPersist.value) void sweepImages(restored !== null ? deleteStrayInvoices : undefined)
@@ -245,6 +257,9 @@ export const useInvoiceStore = defineStore('invoice', () => {
         await saveCurrentInvoice(invoice.value)
         savedRevision.value = target
         saveError.value = null
+        // `stale` stays as it is: another tab may have saved since. If not, refresh()
+        // finds this tab's own copy stored and changes nothing.
+        tabChannel().announceSaved(invoice.value.id)
         // Images the saved invoice no longer uses are deleted now that it is stored.
         if (imagesChangedAt > sweptAfter) {
           sweptAfter = target
@@ -263,6 +278,51 @@ export const useInvoiceStore = defineStore('invoice', () => {
       }
     })()
     await inFlight
+  }
+
+  /**
+   * Another tab saved (PLAN.md §4.11): shows the stored invoice in place of this one,
+   * with its images. Changes this tab has not saved yet are never thrown away: they are
+   * kept, and saving them makes them the latest for the other tabs instead. Resolves true
+   * when what is shown changed.
+   */
+  async function refresh(): Promise<boolean> {
+    if (!ready.value || !canPersist.value) return false
+    stale.value = false
+    if (inFlight) await inFlight
+    if (hasUnsavedChanges.value) return false
+    const startedAt = revision.value
+
+    let stored: Awaited<ReturnType<typeof loadCurrentInvoice>>
+    try {
+      stored = await loadCurrentInvoice()
+    } catch (error) {
+      console.error('Reading the invoice another tab saved failed', error)
+      return false
+    }
+    if (stored.status === 'newer') {
+      // A newer version of the app is open in another tab: stop saving over its work.
+      storageIssue.value = 'newerVersion'
+      return false
+    }
+    if (stored.status !== 'found') return false
+    const next = stored.invoice
+    const current = invoice.value
+    // This tab's own save is the latest: there is nothing to catch up with.
+    if (sameInvoice(next, current)) return false
+
+    const withoutClientLogo = dropClientLogo(next)
+    const repaired = (await loadImages(next)) || withoutClientLogo
+    // Edited here while reading: this tab's change is the newer one, and it saves.
+    if (revision.value !== startedAt) return false
+
+    const shown = referencedAssetIds(current)
+    invoice.value = next
+    revision.value++
+    // Nothing to save, unless reading it repaired it.
+    savedRevision.value = repaired ? revision.value - 1 : revision.value
+    for (const id of shown) releaseIfUnused(id)
+    return true
   }
 
   function change(recipe: (draft: Invoice) => void): void {
@@ -864,8 +924,10 @@ export const useInvoiceStore = defineStore('invoice', () => {
     canPersist,
     hasUnsavedChanges,
     saveState,
+    stale,
     load,
     save,
+    refresh,
     updateDetails,
     updateParty,
     setIssueDate,

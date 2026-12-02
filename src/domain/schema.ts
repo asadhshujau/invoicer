@@ -128,3 +128,13 @@ export function parseInvoice(input: unknown): ParseResult {
     }),
   }
 }
+
+/**
+ * True when two invoices hold exactly the same data, whatever order their fields were
+ * set in: both are read through the schema, which writes every field in one order. An
+ * invoice the schema refuses is never the same as anything.
+ */
+export function sameInvoice(a: Invoice, b: Invoice): boolean {
+  const [first, second] = [parseInvoice(a), parseInvoice(b)]
+  return first.ok && second.ok && JSON.stringify(first.invoice) === JSON.stringify(second.invoice)
+}

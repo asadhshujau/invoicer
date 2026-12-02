@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Invoice } from './invoice'
 import { LIMITS } from './invoice'
-import { parseInvoice } from './schema'
+import { parseInvoice, sameInvoice } from './schema'
 import { fullInvoice, invoiceWith, line, payment } from './test-fixtures'
 
 /** Parses a copy of the full invoice with one change applied to it. */
@@ -146,5 +146,28 @@ describe('parseInvoice: rejects', () => {
 
   it('text longer than the limit', () => {
     expect(parseWith((raw) => (raw.notes = 'x'.repeat(LIMITS.textLength + 1))).ok).toBe(false)
+  })
+})
+
+describe('sameInvoice', () => {
+  it('is true for the same data, whatever order the fields were set in', () => {
+    const invoice = fullInvoice()
+    const reordered = Object.fromEntries(Object.entries(invoice).reverse()) as Invoice
+    expect(sameInvoice(invoice, structuredClone(invoice))).toBe(true)
+    expect(sameInvoice(invoice, reordered)).toBe(true)
+  })
+
+  it('is false when anything differs, however small', () => {
+    const invoice = fullInvoice()
+    const edited = structuredClone(invoice)
+    const line = edited.items[0]
+    if (line) line.quantityMilli += 1
+    expect(sameInvoice(invoice, edited)).toBe(false)
+    expect(sameInvoice(invoice, { ...invoice, updatedAt: '2030-01-01T00:00:00.000Z' })).toBe(false)
+  })
+
+  it('is false for an invoice the schema refuses', () => {
+    const broken = { ...fullInvoice(), number: 42 } as unknown as Invoice
+    expect(sameInvoice(broken, broken)).toBe(false)
   })
 })

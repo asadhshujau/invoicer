@@ -7,7 +7,7 @@
 
 A beautiful, local-first invoice maker. No login, no server. The invoice sheet on screen is the editor and is also exactly what gets exported to PDF.
 
-Revision 21 changes: Phase 9. **Delete line is Ctrl/Cmd+Shift+Backspace**, as you decided on 2026-12-03, because Ctrl/Cmd+Backspace already deletes text in a field (§4.10). `@types/sortablejs` and `@axe-core/playwright` approved as dev dependencies (§3). How lines are reordered: the grip, the press-and-hold on touch, the row menu's Move up and Move down, and what is read out (§4.1, §4.3). The keyboard shortcuts list in the computer's menu (§4.2, §4.10). The sheet being edited on a computer now has the page's margins in mm (§5.5).
+Revision 21 changes: Phase 9. **Delete line is Ctrl/Cmd+Shift+Backspace**, as you decided on 2026-12-03, because Ctrl/Cmd+Backspace already deletes text in a field (§4.10). `@types/sortablejs` and `@axe-core/playwright` approved as dev dependencies (§3). How lines are reordered: the grip, the press-and-hold on touch, the row menu's Move up and Move down, and what is read out (§4.1, §4.3). The keyboard shortcuts list in the computer's menu (§4.2, §4.10). How two open tabs keep each other up to date (§4.11, §5.3). The sheet being edited on a computer now has the page's margins in mm (§5.5).
 
 Revision 20 changes: Phase 8 records how the extras behave: the settings sections and the GST checklist's jump to a field (§4.5); where the theme choice sits and how dark mode avoids a flash (§4.1, §4.2, §4.10); what each template looks like and how the accent colour is checked (§4.10); the signature's place on the sheet and how it is drawn (§4.10, §5.5); how a backup is checked and imported, with confirmation and undo (§4.10, §5.3); and Load example (§4.10). Folder structure updated (§5.7).
 
@@ -377,7 +377,7 @@ Choosing **New** opens a confirm dialog:
 
 - **Data-loss protection.** Browser storage can be cleared by the user, or by the browser when the device runs short of space. The app asks the browser for persistent storage and offers the backup file as the safety net.
 - **The data belongs to the web address.** Stored invoices are tied to `invoicer.shujau.dev`. Using that address from day one means nothing has to be moved later, and the app's storage is not shared with any other site.
-- **Two tabs open.** A second tab editing the same invoice would silently overwrite the first. Tabs notify each other; a background tab reloads the latest data when it becomes active again.
+- **Two tabs open.** A second tab editing the same invoice would silently overwrite the first. Tabs notify each other; a background tab reloads the latest data when it becomes active again (shown and focused), and says "Updated with changes made in another tab". A tab already in use when told catches up at once. Changes a tab has not saved yet are never thrown away: they are kept, and once saved they are the latest for the other tabs. A New in one tab is followed by the others.
 - **Storage unavailable.** If IndexedDB cannot be used (some private modes, full storage), the app keeps working in memory and shows a clear, non-blocking notice that changes will not be kept.
 - **Money correctness.** No floating-point money math; see §5.2.
 - **Privacy.** No analytics, no remote fonts, no third-party requests. Stated in the app: "Your data stays in this browser."
@@ -498,6 +498,7 @@ Behaviour:
 - **Storage unavailable** (IndexedDB missing, refused, or not open within 5 seconds): the app works in memory and shows a non-blocking notice that changes will not be kept.
 - **Autosave:** every change is saved after a ~400 ms pause, and immediately when the tab is hidden or closed. Saves never overlap. The save indicator reflects the state; a failed save (for example, the device is out of space) is reported and retried with the next change.
 - **Writes are validated** with the same schema as reads, so nothing is stored that could not be read back.
+- **Other tabs** (§4.11): after each save a tab says so on a `BroadcastChannel` (`storage/tabSync.ts`), naming the invoice, never sending it. A tab that hears it is out of date until it reads the stored invoice again, with its images; if that is its own copy, nothing changes. A stored invoice from a newer version stops the tab saving, as at startup. Where `BroadcastChannel` is missing, tabs are not told.
 - **Persistent storage** is requested after the first successful save, not on load, because Firefox may ask the person.
 - **Images:** stored as Blobs, shown through object URLs that are released when no longer used. They load with the invoice, before the sheet shows. Replacing or removing an image deletes the old Blob once the invoice without it has been saved; an undo keeps the removed image in memory and stores it again. When the app opens, images left behind by a visit that closed before saving are deleted too. Nothing is deleted while any stored invoice cannot be read, because its images cannot be told apart from unused ones. An invoice that refers to a missing or damaged image stops referring to it. When storage cannot be used, images are kept in memory like the rest of the invoice.
 - **New invoice:** the new invoice gets a new id. The previous record and its unused images are deleted once the undo window closes (the toast has timed out, been swiped away or replaced by another undo), and only after the new invoice has been saved, so the app always has a current invoice to open. Until then the previous invoice and its images are also kept in memory, so the undo works even if another tab cleared them. Undo deletes the invoice New started and any image only it used. If the page closes while the undo is on offer, the next visit deletes the previous record: at startup, readable invoices other than the current one are deleted. A record that cannot be read is never deleted.
@@ -571,13 +572,13 @@ src/
                   images.ts  pagination.ts  fileName.ts  color.ts  templates.ts  backup.ts
                   schema.ts  migrations.ts  example.ts  ids.ts  test-fixtures.ts
                   fixtures/       frozen records of each stored schema version
-  storage/        db.ts  meta.ts  invoiceRepository.ts  assetRepository.ts  prefs.ts
+  storage/        db.ts  meta.ts  invoiceRepository.ts  assetRepository.ts  prefs.ts  tabSync.ts
   stores/         invoice.ts  assets.ts  ui.ts    (ui: panels, Edit / Preview, dialogs and the undo toast)
   composables/    useAutosave.ts  usePagination.ts  usePdfFile.ts  useShare.ts  usePrint.ts
                   useTheme.ts  useShortcuts.ts  useSortableRows.ts  useAppUpdate.ts
                   useMediaQuery.ts  useNumericText.ts  useSoftKeyboard.ts  usePageStyle.ts
                   useImageFile.ts  useSheetMode.ts  useExport.ts  useSheetColors.ts
-                  useJumpToField.ts  useBackup.ts
+                  useJumpToField.ts  useBackup.ts  useTabSync.ts
   components/
     app/          AppBar  BottomActionBar  SettingsPanel  GstChecklist  NewInvoiceDialog
                   ExportSheet  PrintDialogs  SaveIndicator  PaidButton  OverflowMenu  UpdateToast  UndoToast

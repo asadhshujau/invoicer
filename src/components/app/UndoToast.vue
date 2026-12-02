@@ -3,7 +3,7 @@ import { ToastAction, ToastDescription, ToastProvider, ToastRoot, ToastViewport 
 import { UNDO_DURATION_MS, useUiStore } from '@/stores/ui'
 
 // "Line deleted · Undo". One at a time: a newer offer replaces the last. Sits above the
-// bottom action bar on phones.
+// bottom action bar on phones. A toast that only tells (ui.notify) has no button.
 const ui = useUiStore()
 
 function onOpenChange(id: number, open: boolean): void {
@@ -19,12 +19,15 @@ function onOpenChange(id: number, open: boolean): void {
       :key="offer.id"
       :open="true"
       :duration="offer.durationMs"
-      class="pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-card bg-fg py-2 pr-2 pl-4 text-surface shadow-pop motion-safe:animate-toast-in"
+      :class="[
+        'pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-card bg-fg pl-4 text-surface shadow-pop motion-safe:animate-toast-in',
+        offer.undo ? 'py-2 pr-2' : 'py-3 pr-4',
+      ]"
       data-testid="toast"
       @update:open="onOpenChange(offer.id, $event)"
     >
       <ToastDescription class="flex-1 text-sm">{{ offer.message }}</ToastDescription>
-      <ToastAction alt-text="Undo" as-child>
+      <ToastAction v-if="offer.undo" alt-text="Undo" as-child>
         <button
           type="button"
           class="h-touch rounded-control px-3 text-sm font-semibold underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-surface pointer-fine:h-9"

@@ -23,6 +23,7 @@ import { providePagination } from '@/composables/usePagination'
 import { usePrintSetup } from '@/composables/usePrint'
 import { useShortcuts } from '@/composables/useShortcuts'
 import { useKeepFieldAboveKeyboard } from '@/composables/useSoftKeyboard'
+import { useTabSync } from '@/composables/useTabSync'
 import { useTheme } from '@/composables/useTheme'
 import { useInvoiceStore } from '@/stores/invoice'
 import { useUiStore } from '@/stores/ui'
@@ -35,6 +36,8 @@ useTheme()
 void store.load()
 void ui.loadPrintHint()
 useAutosave()
+// Another tab's save is loaded here before this tab is edited again (PLAN.md §4.11).
+useTabSync()
 useKeepFieldAboveKeyboard()
 // One page plan for Preview, the PDF file and print (PLAN.md §5.5).
 const pagination = providePagination()
