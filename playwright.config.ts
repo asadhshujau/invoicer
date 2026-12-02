@@ -12,10 +12,17 @@ export default defineConfig({
     baseURL: `http://localhost:${port}`,
     trace: 'on-first-retry',
   },
-  // Phone first: Android Chrome is the primary device.
+  // Phone first: Android Chrome is the primary device. Then the cross-browser pass in
+  // WebKit (Safari's engine) and Firefox, which runs its own spec only. Firefox runs when
+  // E2E_FIREFOX=1: Playwright's Firefox build does not start on every machine (it does
+  // not on macOS 27 as of 2026-12-03), and a browser that cannot start says nothing.
   projects: [
     { name: 'phone', use: { ...devices['Pixel 7'] } },
     { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
+    { name: 'webkit', use: { ...devices['Desktop Safari'] }, testMatch: 'browsers.spec.ts' },
+    ...(process.env.E2E_FIREFOX
+      ? [{ name: 'firefox', use: { ...devices['Desktop Firefox'] }, testMatch: 'browsers.spec.ts' }]
+      : []),
   ],
   // Tests run against the production build, the same files GitHub Pages serves.
   webServer: {
