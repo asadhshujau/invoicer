@@ -1,0 +1,77 @@
+import { DEFAULT_CURRENCY } from './currency'
+import { DEFAULT_PAYMENT_TERMS, dueDateForTerms, todayIso } from './dates'
+import { DEFAULT_GST, defaultTitle } from './gst'
+import { newId } from './ids'
+import type { Appearance, Invoice, LineItem, Party } from './invoice'
+import { SCHEMA_VERSION } from './invoice'
+import { FIRST_INVOICE_NUMBER } from './numbering'
+
+/** The sheet's brand colour until one is chosen: a deep indigo with AA contrast on white. */
+export const DEFAULT_ACCENT = '#3046b3'
+
+export const DEFAULT_APPEARANCE: Appearance = {
+  template: 'classic',
+  accent: DEFAULT_ACCENT,
+  pageSize: 'a4',
+}
+
+export function createBlankParty(): Party {
+  return { name: '', address: '', tin: '', email: '', phone: '', logoAssetId: null }
+}
+
+/** A new line: quantity 1, no price yet, standard GST. */
+export function createLineItem(): LineItem {
+  return {
+    id: newId(),
+    description: '',
+    details: '',
+    quantityMilli: 1000,
+    unitPriceMinor: 0,
+    gstTreatment: 'standard',
+  }
+}
+
+export interface BlankInvoiceOptions {
+  now?: Date
+  number?: string
+}
+
+/**
+ * The first-visit invoice (PLAN.md §8): MVR, GST at 8%, today's date, one empty line,
+ * service charge and discount off.
+ */
+export function createBlankInvoice({
+  now = new Date(),
+  number = FIRST_INVOICE_NUMBER,
+}: BlankInvoiceOptions = {}): Invoice {
+  const issueDate = todayIso(now)
+  const timestamp = now.toISOString()
+  const gst = { ...DEFAULT_GST }
+  return {
+    id: newId(),
+    schemaVersion: SCHEMA_VERSION,
+    title: defaultTitle(gst),
+    number,
+    issueDate,
+    paymentTerms: DEFAULT_PAYMENT_TERMS,
+    dueDate: dueDateForTerms(issueDate, DEFAULT_PAYMENT_TERMS, null),
+    reference: '',
+    from: createBlankParty(),
+    to: createBlankParty(),
+    items: [createLineItem()],
+    currency: DEFAULT_CURRENCY,
+    mvrPerUsdE4: null,
+    discount: null,
+    serviceCharge: null,
+    gst,
+    extraCharges: [],
+    payments: [],
+    notes: '',
+    paymentDetails: '',
+    terms: '',
+    signature: null,
+    appearance: { ...DEFAULT_APPEARANCE },
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  }
+}

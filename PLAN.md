@@ -1,11 +1,13 @@
 # Invoicer — Implementation Plan
 
 **Status:** Approved 2026-12-02. Implementation starts at Phase 0.
-**Last updated:** 2026-12-02 (revision 6)
+**Last updated:** 2026-12-02 (revision 7)
 **Repository:** `git@github.com:asadhshujau/invoicer.git`
 **Site:** `https://invoicer.shujau.dev` (GitHub Pages, DNS on Cloudflare)
 
 A beautiful, local-first invoice maker. No login, no server. The invoice sheet on screen is the editor and is also exactly what gets exported to PDF.
+
+Revision 7 changes: Phase 1 records the money rules it settled: non-negative amounts and limits, the Zero-rated and Exempt row values, overpayment, and numbering without trailing digits (§5.2).
 
 Revision 6 changes: phones cannot rely on a print view, so **on a phone the app saves a PDF file itself**; the print view stays as the export on a computer (§4.7, §5.5).
 
@@ -418,6 +420,11 @@ Money rules:
 - GST presets (8% general, 17% tourism) live in one domain file.
 - One function, `computeTotals(invoice)`, produces every calculated number shown on the sheet: subtotal, discount, service charge, zero-rated value, exempt value, taxable value, GST, extra charges, total, amount paid, balance due, payment status, and the MVR equivalents.
 - Paid status is **derived** from payments and the total. It is never stored.
+- **All amounts are zero or positive**, and an invoice is bounded (`LIMITS` in `domain/invoice.ts`): 200 lines, 100 payments, 20 charges without GST, 1,000,000,000.00 per price, line, payment or charge, 1,000,000 units per line, rates up to 100%, exchange rate up to 100 MVR per USD. These keep every calculated number, including the MVR equivalent, exact as a JavaScript number. The schema enforces them; the editor (Phase 3) keeps typed values within them.
+- The **Zero-rated** and **Exempt** rows show those lines after discount, before service charge. With No GST they are not shown and every line counts as standard; each line keeps its treatment for when GST is switched back on.
+- **Balance due is never negative.** An overpayment shows as a separate amount (for the inline flag) and the invoice counts as paid. An invoice with a total of zero is never paid, so a blank invoice is never stamped.
+- The PAID stamp is dated by the latest payment.
+- Invoice numbers that do not end in digits get `-2` on New (`ABC` → `ABC-2`), so a number is never reused.
 
 ### 5.3 Persistence
 
@@ -494,7 +501,7 @@ src/
   App.vue
   domain/         invoice.ts  money.ts  currency.ts  gst.ts  totals.ts  payments.ts
                   numbering.ts  dates.ts  defaults.ts  checklist.ts
-                  schema.ts  migrations.ts  example.ts
+                  schema.ts  migrations.ts  example.ts  ids.ts  test-fixtures.ts
   storage/        db.ts  invoiceRepository.ts  assetRepository.ts  prefs.ts  backup.ts
   stores/         invoice.ts  assets.ts  ui.ts
   composables/    useAutosave.ts  usePagination.ts  usePdfFile.ts  useShare.ts  usePrint.ts
