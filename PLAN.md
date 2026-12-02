@@ -154,9 +154,9 @@ No router (single screen) and no backend. Any dependency not in this table needs
 │  Client name            │
 │  Address · TIN          │
 │ ┌─────────────────────┐ │
-│ │⠿ Website design     │ │  each line is a card
-│ │  2 × 1,500.00       │ │
-│ │            3,000.00 │ │
+│ │Website design     ⋯ │ │  each line is a card
+│ │Five pages         ⠿ │ │
+│ │2 × 1,500.00 3,000.00│ │
 │ └─────────────────────┘ │
 │ [ + Add line ]          │
 │ Subtotal       3,000.00 │
@@ -179,7 +179,7 @@ No router (single screen) and no backend. Any dependency not in this table needs
 - **The right keyboard for each field:** numeric keypad with decimal point for quantities and prices, email and phone keyboards where relevant. Text in fields is at least 16 px.
 - **The on-screen keyboard never hides the field** being edited.
 - **Logos and signature from the phone:** Add logo offers the gallery or camera; the signature is drawn with a finger.
-- **Drag to reorder** works by touch, with a press-and-hold on the grip (200 ms) so it never fights with scrolling: a quick swipe on the grip scrolls. The grip is 44 px, at the start of each line's card. The row menu's **Move up** and **Move down** do the same without dragging, which is also the way with a screen reader.
+- **Drag to reorder** works by touch, with a press-and-hold on the grip (200 ms) so it never fights with scrolling: a quick swipe on the grip scrolls. The grip is 44 px, at the right of each line's card under its menu (⋯), so the description keeps the card's width at 360 px; in the table layout of a wider sheet it sits at the start of the row. The row menu's **Move up** and **Move down** do the same without dragging, which is also the way with a screen reader.
 - **System bars** (status bar, gesture bar) are respected, including when installed to the home screen.
 
 ### 4.2 On a computer

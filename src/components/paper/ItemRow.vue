@@ -54,13 +54,14 @@ const paged = useIsPaged()
 const showsGst = computed(
   () => store.invoice.gst !== null && (!paged || props.item.gstTreatment !== 'standard'),
 )
-// A card has the grip at its start, with the line's fields lined up after it. A table row
-// reaches into the sheet's margin and keeps its grip there, so the columns line up with
-// the headings; the row's rule starts where its fields do. The grip has to be inside the
-// row's box: SortableJS reads a pointer left of the rows as "move to the top".
+// A card has the grip at its right edge, under the row menu, so the description keeps the
+// card's width on a narrow phone. A table row reaches into the sheet's margin and keeps
+// its grip there, at the row's start, so the columns line up with the headings; the
+// row's rule starts where its fields do. The grip has to be inside the row's box:
+// SortableJS reads a pointer left of the rows as "move to the top".
 const rowClass = paged
   ? "grid grid-cols-[4.75em_minmax(0,1fr)_auto] items-start gap-x-3 rounded-[0.5em] border border-rule p-3 [grid-template-areas:'desc_desc_menu'_'details_details_details'_'qty_price_price'_'gst_gst_amount'] @table:grid-cols-(--items-cols) @table:rounded-none @table:border-0 @table:border-b @table:px-0 @table:py-[0.4em]"
-  : "group/row relative grid grid-cols-[auto_4.75em_minmax(0,1fr)_auto] items-start gap-x-3 rounded-[0.5em] border border-rule bg-paper p-3 pl-1 [grid-template-areas:'grip_desc_desc_menu'_'._details_details_details'_'._qty_price_price'_'._gst_gst_amount'] @table:grid-cols-(--items-cols) @table:-ml-8 @table:rounded-none @table:border-0 @table:py-[0.4em] @table:pr-0 @table:pl-8 @table:after:absolute @table:after:right-0 @table:after:bottom-0 @table:after:left-8 @table:after:border-b @table:after:border-rule @table:after:content-[''] @table:touch-edit:-ml-11 @table:touch-edit:pl-11 @table:touch-edit:after:left-11 [&.sortable-chosen]:z-10 [&.sortable-drag]:rounded-[0.5em] [&.sortable-drag]:opacity-100! [&.sortable-drag]:shadow-pop [&.sortable-ghost]:opacity-40"
+  : "group/row relative grid grid-cols-[4.75em_minmax(0,1fr)_auto] items-start gap-x-3 rounded-[0.5em] border border-rule bg-paper p-3 [grid-template-areas:'desc_desc_menu'_'details_details_grip'_'qty_price_price'_'gst_gst_amount'] @table:grid-cols-(--items-cols) @table:-ml-8 @table:rounded-none @table:border-0 @table:py-[0.4em] @table:pr-0 @table:pl-8 @table:after:absolute @table:after:right-0 @table:after:bottom-0 @table:after:left-8 @table:after:border-b @table:after:border-rule @table:after:content-[''] @table:touch-edit:-ml-11 @table:touch-edit:pl-11 @table:touch-edit:after:left-11 [&.sortable-chosen]:z-10 [&.sortable-drag]:rounded-[0.5em] [&.sortable-drag]:opacity-100! [&.sortable-drag]:shadow-pop [&.sortable-ghost]:opacity-40"
 // Written out in full so Tailwind finds both; the paged table has no menu column.
 const tableAreas = paged
   ? "@table:[grid-template-areas:'desc_qty_price_amount'_'details_._._.'_'gst_._._.']"
@@ -120,9 +121,9 @@ function onEnter(event: KeyboardEvent): void {
       data-drag-handle
       title="Drag to move"
       :class="[
-        'flex h-touch w-8 cursor-grab touch-manipulation items-center justify-center rounded-[0.25em] text-ink-muted [grid-area:grip] hover:bg-sheet-field hover:text-ink active:cursor-grabbing pointer-fine:h-[1.75em] pointer-fine:w-[1.25em] [&_svg]:size-[1.1em]',
+        '-mr-1 flex h-touch w-8 cursor-grab touch-manipulation items-center justify-center justify-self-end rounded-[0.25em] text-ink-muted [grid-area:grip] hover:bg-sheet-field hover:text-ink active:cursor-grabbing pointer-fine:h-[1.75em] pointer-fine:w-[1.25em] [&_svg]:size-[1.1em]',
         // In a table row: in the margin, beside the description, shown on hover or focus.
-        '@table:absolute @table:top-[0.4em] @table:left-0 @table:opacity-0 @table:[grid-area:auto] @table:group-focus-within/row:opacity-100 @table:group-hover/row:opacity-100 @table:in-[.sortable-chosen]:opacity-100 touch-edit:w-touch touch-edit:opacity-100!',
+        '@table:absolute @table:top-[0.4em] @table:left-0 @table:mr-0 @table:justify-self-auto @table:opacity-0 @table:[grid-area:auto] @table:group-focus-within/row:opacity-100 @table:group-hover/row:opacity-100 @table:in-[.sortable-chosen]:opacity-100 touch-edit:w-touch touch-edit:opacity-100!',
       ]"
     >
       <GripVertical />
