@@ -88,4 +88,61 @@ describe('App', () => {
     const { wrapper } = await openApp()
     expect(wrapper.get('[role="status"]').text()).toBe('')
   })
+
+  it('sends edits on the sheet to the store', async () => {
+    const { wrapper, store } = await openApp()
+    await wrapper.get('input[aria-label="Client name"]').setValue('Acme Pvt Ltd')
+    await wrapper.get('textarea[aria-label="Your address"]').setValue('Malé\nMaldives')
+    await wrapper.get('input[aria-label="Quantity, line 1"]').setValue('2')
+    await wrapper.get('input[aria-label="Unit price, line 1"]').setValue('1,500')
+    expect(store.invoice.to.name).toBe('Acme Pvt Ltd')
+    expect(store.invoice.from.address).toBe('Malé\nMaldives')
+    expect(store.invoice.items[0]).toMatchObject({ quantityMilli: 2000, unitPriceMinor: 150_000 })
+    expect(wrapper.get('[data-row="total"] dd').text()).toBe('3,240.00')
+  })
+
+  it('moves the due date when payment terms are picked, and Custom when it is edited', async () => {
+    const { wrapper, store } = await openApp()
+    await wrapper.get('input[aria-label="Invoice date"]').setValue('2026-12-10')
+    await wrapper.get('select[aria-label="Payment terms"]').setValue('net30')
+    expect(store.invoice.dueDate).toBe('2027-01-09')
+    expect(wrapper.text()).toContain('9 Jan 2027')
+
+    await wrapper.get('input[aria-label="Due date"]').setValue('2027-01-31')
+    expect(store.invoice.paymentTerms).toBe('custom')
+    expect(wrapper.get<HTMLSelectElement>('select[aria-label="Payment terms"]').element.value).toBe(
+      'custom',
+    )
+  })
+
+  it('refuses a line too large to store, and says why', async () => {
+    const { wrapper, store } = await openApp()
+    await wrapper.get('input[aria-label="Unit price, line 1"]').setValue('1,000,000,000')
+    await wrapper.get('input[aria-label="Quantity, line 1"]').setValue('2')
+    expect(store.invoice.items[0]?.quantityMilli).toBe(1000)
+    expect(wrapper.text()).toContain('This line would come to more than 1,000,000,000.00')
+    expect(wrapper.get('input[aria-label="Quantity, line 1"]').attributes('aria-invalid')).toBe(
+      'true',
+    )
+  })
+
+  it('adds a line from the Add line button', async () => {
+    const { wrapper, store } = await openApp()
+    const addLine = wrapper.findAll('button').find((button) => button.text() === 'Add line')
+    await (addLine ?? expect.fail('no Add line button')).trigger('click')
+    expect(store.invoice.items).toHaveLength(2)
+    expect(wrapper.find('input[aria-label="Description, line 2"]').exists()).toBe(true)
+  })
+
+  it('hides the GST rows and line treatments with No GST', async () => {
+    const { wrapper, store } = await openApp()
+    expect(wrapper.find('select[aria-label="GST, line 1"]').exists()).toBe(true)
+    store.setGst(null)
+    await flushPromises()
+    expect(wrapper.find('select[aria-label="GST, line 1"]').exists()).toBe(false)
+    expect(wrapper.find('[data-row="gst"]').exists()).toBe(false)
+    expect(wrapper.get<HTMLInputElement>('input[aria-label="Document title"]').element.value).toBe(
+      'INVOICE',
+    )
+  })
 })

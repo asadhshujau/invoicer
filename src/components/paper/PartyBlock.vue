@@ -1,0 +1,82 @@
+<script setup lang="ts">
+import { computed, useId } from 'vue'
+import EditableMultiline from '@/components/fields/EditableMultiline.vue'
+import EditableText from '@/components/fields/EditableText.vue'
+import { useInvoiceStore, type PartySide } from '@/stores/invoice'
+
+// The seller ("From") or the buyer ("Bill to"). The logo slot arrives in Phase 4.
+const props = defineProps<{ side: PartySide }>()
+
+const store = useInvoiceStore()
+const party = computed(() => store.invoice[props.side])
+
+const WORDING = {
+  from: { heading: 'From', name: 'Your business name', owner: 'Your' },
+  to: { heading: 'Bill to', name: 'Client name', owner: 'Client' },
+} as const
+const words = computed(() => WORDING[props.side])
+
+const headingId = useId()
+const tinId = useId()
+</script>
+
+<template>
+  <section :aria-labelledby="headingId" class="flex flex-col">
+    <h2
+      :id="headingId"
+      class="mb-1 text-sheet-xs font-medium tracking-[0.12em] text-ink-muted uppercase"
+    >
+      {{ words.heading }}
+    </h2>
+
+    <EditableText
+      :model-value="party.name"
+      :label="words.name"
+      :placeholder="words.name"
+      autocapitalize="words"
+      :autocomplete="side === 'from' ? 'organization' : 'off'"
+      class="text-sheet-lg font-semibold"
+      @update:model-value="store.updateParty(side, { name: $event })"
+    />
+    <EditableMultiline
+      :model-value="party.address"
+      :label="`${words.owner} address`"
+      placeholder="Address"
+      autocapitalize="words"
+      autocomplete="off"
+      @update:model-value="store.updateParty(side, { address: $event })"
+    />
+    <div class="flex items-center gap-[0.5em]">
+      <label :for="tinId" class="shrink-0 text-sheet-sm text-ink-muted">TIN</label>
+      <EditableText
+        :id="tinId"
+        :model-value="party.tin"
+        :label="`${words.owner} TIN`"
+        placeholder="Add TIN"
+        autocapitalize="characters"
+        autocomplete="off"
+        spellcheck="false"
+        @update:model-value="store.updateParty(side, { tin: $event })"
+      />
+    </div>
+    <EditableText
+      :model-value="party.email"
+      :label="`${words.owner} email`"
+      placeholder="Email"
+      type="email"
+      inputmode="email"
+      :autocomplete="side === 'from' ? 'email' : 'off'"
+      spellcheck="false"
+      @update:model-value="store.updateParty(side, { email: $event })"
+    />
+    <EditableText
+      :model-value="party.phone"
+      :label="`${words.owner} phone`"
+      placeholder="Phone"
+      type="tel"
+      inputmode="tel"
+      :autocomplete="side === 'from' ? 'tel' : 'off'"
+      @update:model-value="store.updateParty(side, { phone: $event })"
+    />
+  </section>
+</template>

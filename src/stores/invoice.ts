@@ -1,7 +1,19 @@
 import { defineStore } from 'pinia'
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef, toRaw } from 'vue'
+import { dueDateForTerms, isIsoDate } from '@/domain/dates'
 import { createBlankInvoice, createLineItem } from '@/domain/defaults'
-import type { Invoice, LineItem, Party } from '@/domain/invoice'
+import { gstForPreset, titleAfterGstChange } from '@/domain/gst'
+import type {
+  CurrencyCode,
+  GstPreset,
+  Invoice,
+  LineItem,
+  Party,
+  PaymentTerms,
+} from '@/domain/invoice'
+import { LIMITS } from '@/domain/invoice'
+import { duplicateLineItem, isBlankLine, lineFitsLimits } from '@/domain/lines'
+import { computeTotals } from '@/domain/totals'
 import { requestPersistentStorage } from '@/storage/db'
 import { loadCurrentInvoice, saveCurrentInvoice } from '@/storage/invoiceRepository'
 
@@ -36,6 +48,14 @@ export type DetailsPatch = Partial<
 export type PartyPatch = Partial<Omit<Party, 'logoAssetId'>>
 export type LinePatch = Partial<Omit<LineItem, 'id'>>
 
+/** What removeLine took out, so restoreLine can put it back. */
+export interface RemovedLine {
+  line: LineItem
+  index: number
+  /** The blank line added in its place when it was the only one. */
+  replacementId: string | null
+}
+
 function isQuotaError(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'QuotaExceededError'
 }
@@ -63,6 +83,10 @@ export const useInvoiceStore = defineStore('invoice', () => {
     if (saveError.value) return 'error'
     return hasUnsavedChanges.value ? 'pending' : 'saved'
   })
+
+  /** Every calculated number on the sheet (PLAN.md §4.5). */
+  const totals = computed(() => computeTotals(invoice.value))
+  const canAddLine = computed(() => invoice.value.items.length < LIMITS.items)
 
   let loading: Promise<void> | null = null
   let inFlight: Promise<void> | null = null
@@ -138,8 +162,66 @@ export const useInvoiceStore = defineStore('invoice', () => {
     change((draft) => Object.assign(draft[side], patch))
   }
 
-  /** Adds an empty line after `afterId`, or at the end. Returns its id. */
-  function addLine(afterId?: string): string {
+  /** Sets the invoice date; a payment-terms preset moves the due date with it. */
+  function setIssueDate(date: string): void {
+    if (!isIsoDate(date)) return
+    change((draft) => {
+      draft.issueDate = date
+      draft.dueDate = dueDateForTerms(date, draft.paymentTerms, draft.dueDate)
+    })
+  }
+
+  /** Picking a preset sets the due date; Custom keeps the date there is. */
+  function setPaymentTerms(terms: PaymentTerms): void {
+    change((draft) => {
+      draft.paymentTerms = terms
+      draft.dueDate = dueDateForTerms(draft.issueDate, terms, draft.dueDate)
+    })
+  }
+
+  /** Editing the due date by hand switches the terms to Custom. null clears it. */
+  function setDueDate(date: string | null): void {
+    if (date !== null && !isIsoDate(date)) return
+    change((draft) => {
+      draft.dueDate = date
+      draft.paymentTerms = 'custom'
+    })
+  }
+
+  /** Switching currency never converts the typed numbers. */
+  function setCurrency(currency: CurrencyCode): void {
+    if (invoice.value.currency === currency) return
+    change((draft) => {
+      draft.currency = currency
+    })
+  }
+
+  /** A GST preset, or null for No GST. A default title follows the change. */
+  function setGst(preset: GstPreset | null): void {
+    change((draft) => {
+      draft.gst = preset === null ? null : gstForPreset(preset, draft.gst)
+      draft.title = titleAfterGstChange(draft.title, draft.gst)
+    })
+  }
+
+  /** A typed rate makes the GST custom. Ignored with No GST or beyond 100%. */
+  function setGstRate(rateMilliPercent: number): void {
+    const valid =
+      Number.isSafeInteger(rateMilliPercent) &&
+      rateMilliPercent >= 0 &&
+      rateMilliPercent <= LIMITS.rateMilliPercent
+    if (!invoice.value.gst || !valid) return
+    change((draft) => {
+      draft.gst = { preset: 'custom', rateMilliPercent }
+    })
+  }
+
+  /**
+   * Adds an empty line after `afterId`, or at the end. Returns its id, or null when the
+   * invoice already has as many lines as it may.
+   */
+  function addLine(afterId?: string): string | null {
+    if (!canAddLine.value) return null
     const line = createLineItem()
     change((draft) => {
       const index = afterId ? draft.items.findIndex((item) => item.id === afterId) : -1
@@ -148,16 +230,73 @@ export const useInvoiceStore = defineStore('invoice', () => {
     return line.id
   }
 
-  function updateLine(id: string, patch: LinePatch): void {
-    if (!findLine(id)) return
+  /**
+   * Changes a line. A quantity and price that would break LIMITS are refused, because
+   * the invoice could not be stored. Returns whether the change was made.
+   */
+  function updateLine(id: string, patch: LinePatch): boolean {
+    const current = findLine(id)
+    if (!current) return false
+    const next = { ...current, ...patch }
+    if (!lineFitsLimits(next.quantityMilli, next.unitPriceMinor)) return false
     change(() => {
       const line = findLine(id)
       if (line) Object.assign(line, patch)
+    })
+    return true
+  }
+
+  /** Copies a line to just below it. Returns the copy's id, or null. */
+  function duplicateLine(id: string): string | null {
+    const index = invoice.value.items.findIndex((item) => item.id === id)
+    const original = invoice.value.items[index]
+    if (!original || !canAddLine.value) return null
+    const copy = duplicateLineItem(original)
+    change((draft) => {
+      draft.items.splice(index + 1, 0, copy)
+    })
+    return copy.id
+  }
+
+  /**
+   * Removes a line. At least one line always exists, so removing the only one leaves a
+   * blank line in its place. Returns what restoreLine needs to undo it.
+   */
+  function removeLine(id: string): RemovedLine | null {
+    const index = invoice.value.items.findIndex((item) => item.id === id)
+    const line = invoice.value.items[index]
+    if (!line) return null
+    const removed: RemovedLine = { line: structuredClone(toRaw(line)), index, replacementId: null }
+    change((draft) => {
+      draft.items.splice(index, 1)
+      if (draft.items.length === 0) {
+        const blank = createLineItem()
+        removed.replacementId = blank.id
+        draft.items.push(blank)
+      }
+    })
+    return removed
+  }
+
+  /**
+   * Undoes removeLine. The blank stand-in goes again if nothing was typed into it.
+   * A line that is somehow back already is left alone.
+   */
+  function restoreLine(removed: RemovedLine): void {
+    if (findLine(removed.line.id)) return
+    change((draft) => {
+      const stand = draft.items.findIndex((item) => item.id === removed.replacementId)
+      const standIn = draft.items[stand]
+      if (standIn && isBlankLine(standIn)) draft.items.splice(stand, 1)
+      const index = Math.min(removed.index, draft.items.length)
+      draft.items.splice(index, 0, structuredClone(removed.line))
     })
   }
 
   return {
     invoice,
+    totals,
+    canAddLine,
     loadState,
     storageIssue,
     revision,
@@ -170,7 +309,16 @@ export const useInvoiceStore = defineStore('invoice', () => {
     save,
     updateDetails,
     updateParty,
+    setIssueDate,
+    setPaymentTerms,
+    setDueDate,
+    setCurrency,
+    setGst,
+    setGstRate,
     addLine,
     updateLine,
+    duplicateLine,
+    removeLine,
+    restoreLine,
   }
 })

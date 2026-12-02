@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest'
+import { fullInvoice, invoiceWith, line } from './test-fixtures'
+import { summaryRows } from './summary'
+import { computeTotals } from './totals'
+import type { Invoice } from './invoice'
+
+function rowsOf(invoice: Invoice) {
+  return summaryRows(invoice, computeTotals(invoice))
+}
+
+describe('summaryRows', () => {
+  it('shows subtotal, GST and total on a plain tax invoice', () => {
+    const invoice = invoiceWith({ items: [line(2000, 150_000)] })
+    expect(rowsOf(invoice)).toEqual([
+      { key: 'subtotal', label: 'Subtotal', amountMinor: 300_000, kind: 'amount' },
+      { key: 'gst', label: 'GST 8%', amountMinor: 24_000, kind: 'amount' },
+      { key: 'total', label: 'Total (MVR)', amountMinor: 324_000, kind: 'total' },
+    ])
+  })
+
+  it('drops the GST row with No GST, and names the currency in the total', () => {
+    const invoice = invoiceWith({ gst: null, currency: 'USD', items: [line(1000, 5000)] })
+    expect(rowsOf(invoice).map((row) => row.label)).toEqual(['Subtotal', 'Total (USD)'])
+  })
+
+  it('lists every optional row in the order of the calculation', () => {
+    const rows = rowsOf(fullInvoice())
+    expect(rows.map((row) => row.label)).toEqual([
+      'Subtotal',
+      'Discount 5%',
+      'Service charge 10%',
+      'Zero-rated',
+      'Exempt',
+      'GST 8%',
+      'Green tax',
+      'Total (MVR)',
+    ])
+    expect(rows.find((row) => row.key === 'discount')?.kind).toBe('deduction')
+  })
+
+  it('takes every amount from computeTotals', () => {
+    const invoice = fullInvoice()
+    const totals = computeTotals(invoice)
+    const byKey = Object.fromEntries(
+      summaryRows(invoice, totals).map((row) => [row.key, row.amountMinor]),
+    )
+    expect(byKey).toMatchObject({
+      subtotal: totals.subtotalMinor,
+      discount: totals.discountMinor,
+      serviceCharge: totals.serviceChargeMinor,
+      zeroRated: totals.zeroRatedMinor,
+      exempt: totals.exemptMinor,
+      gst: totals.gstMinor,
+      total: totals.totalMinor,
+    })
+  })
+
+  it('shows a zero-rated row only when a line is zero-rated, and never with No GST', () => {
+    const items = [line(1000, 100), line(1000, 100, 'zeroRated')]
+    expect(rowsOf(invoiceWith({ items })).map((row) => row.key)).toContain('zeroRated')
+    expect(rowsOf(invoiceWith({ items })).map((row) => row.key)).not.toContain('exempt')
+    expect(rowsOf(invoiceWith({ items, gst: null })).map((row) => row.key)).not.toContain(
+      'zeroRated',
+    )
+  })
+
+  it('labels a fixed discount without a rate, and an unnamed charge plainly', () => {
+    const invoice = invoiceWith({
+      items: [line(1000, 10_000)],
+      discount: { kind: 'fixed', value: 500 },
+      extraCharges: [{ id: 'c1', label: '  ', amountMinor: 100 }],
+    })
+    const labels = rowsOf(invoice).map((row) => row.label)
+    expect(labels).toContain('Discount')
+    expect(labels).toContain('Charge')
+  })
+
+  it('shows a custom rate with its decimals', () => {
+    const invoice = invoiceWith({ gst: { preset: 'custom', rateMilliPercent: 12_500 } })
+    expect(rowsOf(invoice).find((row) => row.key === 'gst')?.label).toBe('GST 12.5%')
+  })
+})

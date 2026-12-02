@@ -1,11 +1,13 @@
 # Invoicer — Implementation Plan
 
 **Status:** Approved 2026-12-02. Implementation starts at Phase 0.
-**Last updated:** 2026-12-02 (revision 8)
+**Last updated:** 2026-12-02 (revision 9)
 **Repository:** `git@github.com:asadhshujau/invoicer.git`
 **Site:** `https://invoicer.shujau.dev` (GitHub Pages, DNS on Cloudflare)
 
 A beautiful, local-first invoice maker. No login, no server. The invoice sheet on screen is the editor and is also exactly what gets exported to PDF.
+
+Revision 9 changes: Phase 3 records how the editor behaves on a phone: Settings sits in the bottom bar until the export and payment actions arrive, the bar steps aside while the on-screen keyboard is up, and row actions live in a row menu (§4.1, §4.3). The sheet's layout steps are named (§5.5), the editor keeps typed values within `LIMITS` (§5.2), and the Lucide package is `@lucide/vue` (§3).
 
 Revision 8 changes: Phase 2 records how startup treats a damaged record, one from a newer version, and storage that cannot be used; that a first visit stores nothing until the first change; and that writes are validated (§5.3).
 
@@ -99,7 +101,7 @@ Revision 5 changes: English only (all Dhivehi-related decisions removed). Androi
 | Offline | `vite-plugin-pwa` | Precaches the whole app; update prompt instead of silent reload. |
 | PDF file (phones) | `jspdf` plus one page-capture library | The capture library is chosen in the Phase 5 trial between `html2canvas-pro` and `modern-screenshot`, whichever is reliable in Chrome on Android. Both are loaded only when exporting. |
 | Sharing | Web Share API (built into the browser) | No dependency. |
-| Icons | Lucide | |
+| Icons | Lucide (`@lucide/vue`) | `lucide-vue-next` is deprecated in favour of `@lucide/vue`, the same project's Vue package. |
 | Fonts | Self-hosted via Fontsource: Inter Variable, plus Source Serif 4 Variable for the Classic template | No CDN: works offline and makes no third-party requests. |
 | Unit tests | Vitest, `@vue/test-utils`, `fake-indexeddb`, `jsdom` | `jsdom` is the DOM for component tests. Domain tests run without one. |
 | End-to-end tests | Playwright | Phone-sized runs first, checks on the saved PDF file (page count, page size), print-media checks and an offline check. |
@@ -142,6 +144,8 @@ No router (single screen) and no backend. Any dependency not in this table needs
 
 - **One column, no sideways scrolling, no pinching.** The sheet reflows for editing; line items become cards instead of a cramped table.
 - **Bottom action bar** within thumb reach: Edit / Preview switch, Mark as paid, and the primary **Save PDF**, which saves the invoice to the phone as a PDF file without going through any print screen (§4.7). New and the less-used actions sit in the top-bar menu.
+- Until those actions arrive (Phases 5 and 6), the bar holds **Settings**. Where Settings sits once the bar is full is settled in Phase 5.
+- The bar **steps aside while the on-screen keyboard is up** (a text field has focus and the page has shrunk), so it never sits between the keyboard and the field. Focus alone is not the signal: on Android, Back closes the keyboard but leaves focus in the field.
 - **Preview** shows the real page, scaled to fit the screen, as it will export. Editing happens in the comfortable reflowed view; Preview is the proof.
 - **Settings** open as a bottom sheet that can be swiped away.
 - **Touch targets** are at least 44 px. Row actions that appear on hover on desktop are always visible, or one tap away, on touch.
@@ -199,7 +203,7 @@ Line items:
 
 - **+ Add line** below the items; pressing Enter in the last row also adds one.
 - **Drag to reorder** using the grip handle at the start of each row (always visible on touch screens, on hover otherwise). Alt+↑/↓ does the same from the keyboard.
-- Row actions: duplicate, delete (with undo).
+- Row actions: duplicate, delete (with undo), in a row menu (⋯). The menu button is always visible on touch screens and in the card layout; in the table layout on a computer it shows on hover or focus.
 - At least one row always exists.
 - Numbers are right-aligned with tabular figures; money inputs accept what people type (`1,200.50`, `1200.5`) and format on blur.
 
@@ -422,7 +426,7 @@ Money rules:
 - GST presets (8% general, 17% tourism) live in one domain file.
 - One function, `computeTotals(invoice)`, produces every calculated number shown on the sheet: subtotal, discount, service charge, zero-rated value, exempt value, taxable value, GST, extra charges, total, amount paid, balance due, payment status, and the MVR equivalents.
 - Paid status is **derived** from payments and the total. It is never stored.
-- **All amounts are zero or positive**, and an invoice is bounded (`LIMITS` in `domain/invoice.ts`): 200 lines, 100 payments, 20 charges without GST, 1,000,000,000.00 per price, line, payment or charge, 1,000,000 units per line, rates up to 100%, exchange rate up to 100 MVR per USD. These keep every calculated number, including the MVR equivalent, exact as a JavaScript number. The schema enforces them; the editor (Phase 3) keeps typed values within them.
+- **All amounts are zero or positive**, and an invoice is bounded (`LIMITS` in `domain/invoice.ts`): 200 lines, 100 payments, 20 charges without GST, 1,000,000,000.00 per price, line, payment or charge, 1,000,000 units per line, rates up to 100%, exchange rate up to 100 MVR per USD. These keep every calculated number, including the MVR equivalent, exact as a JavaScript number. The schema enforces them; the editor keeps typed values within them: a value beyond a limit stays in the field with a plain message and is not stored, and the store refuses it too.
 - The **Zero-rated** and **Exempt** rows show those lines after discount, before service charge. With No GST they are not shown and every line counts as standard; each line keeps its treatment for when GST is switched back on.
 - **Balance due is never negative.** An overpayment shows as a separate amount (for the inline flag) and the invoice counts as paid. An invoice with a total of zero is never paid, so a blank invoice is never stamped.
 - The PAID stamp is dated by the latest payment.
@@ -470,7 +474,8 @@ Paging:
 
 - `usePagination` measures the rendered blocks (header, each line item, totals, payments, footer) and assigns them to pages: rows never split, the items header repeats on each page, totals and signature stay together, every page has full margins.
 - Each editable field has a plain-text twin used in the paged view, so long text is never clipped and placeholders, controls, drag handles and the GST checklist never appear.
-- The page layout uses **container queries, never viewport breakpoints**, so the paged view is identical on a phone and a computer.
+- The page layout uses **container queries, never viewport breakpoints**, so the paged view is identical on a phone and a computer. The sheet has two steps, defined once as tokens: **table** (`--container-table`, 38rem), where line items become a table and the header splits into two columns, and **paper** (`--container-paper`, 200mm), where the sheet is the real page with margins in mm and type in pt.
+- In the editing view on a touch screen, the sheet's type stays at 16 px even at paper width (a tablet), so no field is too small to type in. The paged view does not follow this.
 
 PDF file (phones, and "Download PDF file" on a computer):
 
@@ -508,21 +513,22 @@ src/
   main.ts
   App.vue
   domain/         invoice.ts  money.ts  currency.ts  gst.ts  totals.ts  payments.ts
-                  numbering.ts  dates.ts  defaults.ts  checklist.ts
+                  numbering.ts  dates.ts  defaults.ts  checklist.ts  lines.ts  summary.ts  page.ts
                   schema.ts  migrations.ts  example.ts  ids.ts  test-fixtures.ts
                   fixtures/       frozen records of each stored schema version
   storage/        db.ts  meta.ts  invoiceRepository.ts  assetRepository.ts  prefs.ts  backup.ts
-  stores/         invoice.ts  assets.ts  ui.ts
+  stores/         invoice.ts  assets.ts  ui.ts    (ui: panels and the undo toast)
   composables/    useAutosave.ts  usePagination.ts  usePdfFile.ts  useShare.ts  usePrint.ts
-                  useTheme.ts  useUndo.ts  useShortcuts.ts  useSortableRows.ts  useAppUpdate.ts
+                  useTheme.ts  useShortcuts.ts  useSortableRows.ts  useAppUpdate.ts
+                  useMediaQuery.ts  useNumericText.ts  useSoftKeyboard.ts  usePageStyle.ts
   components/
     app/          AppBar  BottomActionBar  SettingsPanel  GstChecklist  NewInvoiceDialog
-                  ExportSheet  SaveIndicator  PaidButton  OverflowMenu  UpdateToast
+                  ExportSheet  SaveIndicator  PaidButton  OverflowMenu  UpdateToast  UndoToast
     paper/        InvoicePaper  PagedInvoice  PartyBlock  LogoSlot  InvoiceMeta  ItemsTable  ItemRow
                   TotalsBlock  PaymentsBlock  NotesBlock  SignatureBlock  PaidStamp
                   templates/  ClassicTemplate  ModernTemplate  MinimalTemplate
-    fields/       EditableText  EditableMultiline  EditableMoney  EditableNumber  EditableDate
-    ui/           Button  IconButton  Dialog  BottomSheet  Popover  Switch  SegmentedControl  Tooltip  Toast
+    fields/       EditableText  EditableMultiline  EditableMoney  EditableNumber  EditableDate  EditableSelect
+    ui/           Button  IconButton  Dialog  BottomSheet  Popover  Switch  SegmentedControl  Tooltip
   styles/         main.css  print.css
 e2e/
 .github/workflows/deploy.yml

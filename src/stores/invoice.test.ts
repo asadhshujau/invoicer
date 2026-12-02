@@ -2,7 +2,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toRaw } from 'vue'
 import { DEFAULT_GST } from '@/domain/gst'
-import { SCHEMA_VERSION } from '@/domain/invoice'
+import { LIMITS, SCHEMA_VERSION } from '@/domain/invoice'
 import { fullInvoice } from '@/domain/test-fixtures'
 import { invoiceRepository, loadCurrentInvoice } from '@/storage/invoiceRepository'
 import {
@@ -88,7 +88,7 @@ describe('edit, save, reload', () => {
       unitPriceMinor: 1999,
     })
     const added = store.addLine()
-    store.updateLine(added, { description: 'Export', gstTreatment: 'zeroRated' })
+    store.updateLine(added ?? '', { description: 'Export', gstTreatment: 'zeroRated' })
     await store.save()
     const edited = structuredClone(toRaw(store.invoice))
 
@@ -228,8 +228,7 @@ describe('when a save fails', () => {
   it('refuses to store an invoice that would not read back', async () => {
     const store = useInvoiceStore()
     await store.load()
-    const line = store.invoice.items[0]?.id ?? ''
-    store.updateLine(line, { quantityMilli: -1 })
+    store.updateDetails({ title: 'x'.repeat(LIMITS.textLength + 1) })
     await store.save()
     expect(store.saveError).toBe('failed')
     expect(await invoiceRepository.list()).toEqual([])
@@ -252,5 +251,196 @@ describe('persistent storage', () => {
     store.updateDetails({ notes: 'two' })
     await store.save()
     await vi.waitFor(() => expect(persist).toHaveBeenCalledTimes(1))
+  })
+})
+
+describe('editing actions', () => {
+  async function loaded() {
+    const store = useInvoiceStore()
+    await store.load()
+    return store
+  }
+  const firstLineId = (store: ReturnType<typeof useInvoiceStore>) =>
+    store.invoice.items[0]?.id ?? ''
+
+  describe('dates and payment terms', () => {
+    it('moves the due date with the invoice date while a preset is chosen', async () => {
+      const store = await loaded()
+      store.setPaymentTerms('net15')
+      store.setIssueDate('2026-12-10')
+      expect(store.invoice.dueDate).toBe('2026-12-25')
+    })
+
+    it('sets the due date from the preset that is picked', async () => {
+      const store = await loaded()
+      store.setIssueDate('2026-12-02')
+      store.setPaymentTerms('net30')
+      expect(store.invoice.dueDate).toBe('2027-01-01')
+      store.setPaymentTerms('receipt')
+      expect(store.invoice.dueDate).toBe('2026-12-02')
+    })
+
+    it('switches to Custom when the due date is edited, and keeps it after that', async () => {
+      const store = await loaded()
+      store.setIssueDate('2026-12-02')
+      store.setDueDate('2026-12-20')
+      expect(store.invoice.paymentTerms).toBe('custom')
+      store.setIssueDate('2026-12-05')
+      expect(store.invoice.dueDate).toBe('2026-12-20')
+      store.setPaymentTerms('custom')
+      expect(store.invoice.dueDate).toBe('2026-12-20')
+    })
+
+    it('can clear the due date', async () => {
+      const store = await loaded()
+      store.setDueDate(null)
+      expect(store.invoice.dueDate).toBeNull()
+      expect(store.invoice.paymentTerms).toBe('custom')
+    })
+
+    it('ignores anything that is not a date', async () => {
+      const store = await loaded()
+      const before = store.invoice.issueDate
+      store.setIssueDate('')
+      store.setIssueDate('2026-02-30')
+      store.setDueDate('soon')
+      expect(store.invoice.issueDate).toBe(before)
+      expect(store.revision).toBe(0)
+    })
+  })
+
+  describe('currency and GST', () => {
+    it('switches currency without converting the typed numbers', async () => {
+      const store = await loaded()
+      store.updateLine(firstLineId(store), { unitPriceMinor: 150_000 })
+      store.setCurrency('USD')
+      expect(store.invoice.currency).toBe('USD')
+      expect(store.invoice.items[0]?.unitPriceMinor).toBe(150_000)
+      expect(store.totals.totalMinor).toBe(162_000)
+    })
+
+    it('turns GST off and on, with the default title following', async () => {
+      const store = await loaded()
+      store.setGst(null)
+      expect(store.invoice.gst).toBeNull()
+      expect(store.invoice.title).toBe('INVOICE')
+      store.setGst('tourism')
+      expect(store.invoice.gst).toEqual({ preset: 'tourism', rateMilliPercent: 17_000 })
+      expect(store.invoice.title).toBe('TAX INVOICE')
+    })
+
+    it('keeps a title the person wrote', async () => {
+      const store = await loaded()
+      store.updateDetails({ title: 'Bill' })
+      store.setGst(null)
+      expect(store.invoice.title).toBe('Bill')
+    })
+
+    it('makes a typed rate custom, within 0–100%', async () => {
+      const store = await loaded()
+      store.setGstRate(12_500)
+      expect(store.invoice.gst).toEqual({ preset: 'custom', rateMilliPercent: 12_500 })
+      store.setGstRate(LIMITS.rateMilliPercent + 1)
+      store.setGstRate(-1)
+      expect(store.invoice.gst?.rateMilliPercent).toBe(12_500)
+    })
+
+    it('ignores a rate while GST is off', async () => {
+      const store = await loaded()
+      store.setGst(null)
+      store.setGstRate(5_000)
+      expect(store.invoice.gst).toBeNull()
+    })
+
+    it('starts a custom rate from the rate in use', async () => {
+      const store = await loaded()
+      store.setGstRate(12_500)
+      store.setGst('general')
+      store.setGst('custom')
+      expect(store.invoice.gst).toEqual({ preset: 'custom', rateMilliPercent: 8_000 })
+    })
+  })
+
+  describe('lines', () => {
+    it('refuses a quantity and price that would break the limits', async () => {
+      const store = await loaded()
+      const id = firstLineId(store)
+      expect(store.updateLine(id, { unitPriceMinor: LIMITS.amountMinor })).toBe(true)
+      expect(store.updateLine(id, { quantityMilli: 2000 })).toBe(false)
+      expect(store.invoice.items[0]?.quantityMilli).toBe(1000)
+      expect(store.updateLine(id, { quantityMilli: -1 })).toBe(false)
+    })
+
+    it('stops adding lines at the limit', async () => {
+      const store = await loaded()
+      for (let i = 1; i < LIMITS.items; i++) store.addLine()
+      expect(store.canAddLine).toBe(false)
+      expect(store.addLine()).toBeNull()
+      expect(store.duplicateLine(firstLineId(store))).toBeNull()
+      expect(store.invoice.items).toHaveLength(LIMITS.items)
+    })
+
+    it('duplicates a line to just below it', async () => {
+      const store = await loaded()
+      const first = firstLineId(store)
+      const last = store.addLine() ?? ''
+      store.updateLine(first, { description: 'Design', unitPriceMinor: 500 })
+      const copy = store.duplicateLine(first) ?? ''
+      expect(store.invoice.items.map((item) => item.id)).toEqual([first, copy, last])
+      expect(store.invoice.items[1]).toMatchObject({ description: 'Design', unitPriceMinor: 500 })
+    })
+
+    it('removes a line and puts it back where it was', async () => {
+      const store = await loaded()
+      const a = firstLineId(store)
+      const b = store.addLine() ?? ''
+      const c = store.addLine() ?? ''
+      store.updateLine(b, { description: 'Middle' })
+      const removed = store.removeLine(b)
+      expect(store.invoice.items.map((item) => item.id)).toEqual([a, c])
+
+      store.restoreLine(removed ?? expect.fail('nothing removed'))
+      expect(store.invoice.items.map((item) => item.id)).toEqual([a, b, c])
+      expect(store.invoice.items[1]?.description).toBe('Middle')
+    })
+
+    it('leaves a blank line when the only one is removed, and undo takes it away', async () => {
+      const store = await loaded()
+      const only = firstLineId(store)
+      store.updateLine(only, { description: 'Only' })
+      const removed = store.removeLine(only) ?? expect.fail('nothing removed')
+      expect(store.invoice.items).toHaveLength(1)
+      expect(store.invoice.items[0]?.id).toBe(removed.replacementId)
+
+      store.restoreLine(removed)
+      expect(store.invoice.items.map((item) => item.description)).toEqual(['Only'])
+    })
+
+    it('keeps the stand-in line on undo if something was typed into it', async () => {
+      const store = await loaded()
+      const removed = store.removeLine(firstLineId(store)) ?? expect.fail('nothing removed')
+      store.updateLine(removed.replacementId ?? '', { description: 'Typed since' })
+      store.restoreLine(removed)
+      expect(store.invoice.items.map((item) => item.description)).toEqual(['', 'Typed since'])
+    })
+
+    it('does not restore a line twice', async () => {
+      const store = await loaded()
+      store.addLine()
+      const removed = store.removeLine(firstLineId(store)) ?? expect.fail('nothing removed')
+      store.restoreLine(removed)
+      store.restoreLine(removed)
+      expect(store.invoice.items).toHaveLength(2)
+    })
+
+    it('restores a removed line after a reload', async () => {
+      const store = await loaded()
+      store.addLine()
+      const removed = store.removeLine(firstLineId(store)) ?? expect.fail('nothing removed')
+      store.restoreLine(removed)
+      await store.save()
+      const reloaded = await reloadApp()
+      expect(reloaded.invoice.items[0]?.id).toBe(removed.line.id)
+    })
   })
 })

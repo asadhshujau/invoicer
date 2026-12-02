@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 // Startup against the browser's real IndexedDB. Editing through the sheet, and the
-// edit → reload → restored journey, are added with the sheet editor in Phase 3.
+// edit → reload → restored journey, are in editor.spec.ts.
 
 /** Writes a raw record into the app's database and makes it the current invoice. */
 async function storeRawInvoice(page: Page, record: { id: string } & Record<string, unknown>) {
