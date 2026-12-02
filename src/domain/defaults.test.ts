@@ -80,7 +80,7 @@ describe('createNextInvoice', () => {
   describe('keeping my business details', () => {
     it('keeps the seller, signature, settings, payment details and terms', () => {
       const old = previous()
-      const next = createNextInvoice(old, { keepDetails: true, now: LATER })
+      const next = createNextInvoice(old, { keepDetails: true, keepClient: false, now: LATER })
       expect(next.from).toEqual(old.from)
       expect(next.signature).toEqual(old.signature)
       expect(next.currency).toBe('USD')
@@ -92,7 +92,11 @@ describe('createNextInvoice', () => {
     })
 
     it('always clears the client, lines, payments, notes, reference and charges', () => {
-      const next = createNextInvoice(previous(), { keepDetails: true, now: LATER })
+      const next = createNextInvoice(previous(), {
+        keepDetails: true,
+        keepClient: false,
+        now: LATER,
+      })
       expect(next.to).toEqual(createBlankInvoice().to)
       expect(next.items).toHaveLength(1)
       expect(next.items[0]).toMatchObject({ description: '', unitPriceMinor: 0 })
@@ -105,23 +109,25 @@ describe('createNextInvoice', () => {
     })
 
     it('gives the title that goes with the kept GST setting', () => {
-      expect(createNextInvoice(previous(), { keepDetails: true }).title).toBe('TAX INVOICE')
+      expect(createNextInvoice(previous(), { keepDetails: true, keepClient: false }).title).toBe(
+        'TAX INVOICE',
+      )
       const noGst = { ...previous(), gst: null }
-      const next = createNextInvoice(noGst, { keepDetails: true })
+      const next = createNextInvoice(noGst, { keepDetails: true, keepClient: false })
       expect(next.gst).toBeNull()
       expect(next.title).toBe('INVOICE')
     })
 
     it('keeps service charge off when it was off', () => {
       const old = { ...previous(), serviceCharge: null, signature: null }
-      const next = createNextInvoice(old, { keepDetails: true })
+      const next = createNextInvoice(old, { keepDetails: true, keepClient: false })
       expect(next.serviceCharge).toBeNull()
       expect(next.signature).toBeNull()
     })
 
     it('shares no objects with the previous invoice', () => {
       const old = previous()
-      const next = createNextInvoice(old, { keepDetails: true })
+      const next = createNextInvoice(old, { keepDetails: true, keepClient: false })
       expect(next.from).not.toBe(old.from)
       expect(next.gst).not.toBe(old.gst)
       expect(next.serviceCharge).not.toBe(old.serviceCharge)
@@ -132,7 +138,11 @@ describe('createNextInvoice', () => {
 
   describe('without keeping details', () => {
     it('is a blank invoice apart from the number', () => {
-      const next = createNextInvoice(previous(), { keepDetails: false, now: LATER })
+      const next = createNextInvoice(previous(), {
+        keepDetails: false,
+        keepClient: false,
+        now: LATER,
+      })
       const blank = createBlankInvoice({ now: LATER, number: 'INV-0008' })
       const { id, items, ...rest } = next
       const { id: blankId, items: blankItems, ...blankRest } = blank
@@ -143,16 +153,46 @@ describe('createNextInvoice', () => {
     })
   })
 
-  describe.each([true, false])('either way (keepDetails: %s)', (keepDetails) => {
+  describe('keeping client details', () => {
+    it('keeps the client and their logo, and clears the rest of the invoice', () => {
+      const old = previous()
+      const next = createNextInvoice(old, { keepDetails: true, keepClient: true, now: LATER })
+      expect(next.to).toEqual(old.to)
+      expect(next.to.logoAssetId).toBe('client-logo')
+      expect(next.to).not.toBe(old.to)
+      expect(next.from).toEqual(old.from)
+      expect(next.items[0]).toMatchObject({ description: '', unitPriceMinor: 0 })
+      expect(next.payments).toEqual([])
+      expect(next.notes).toBe('')
+      expect(next.reference).toBe('')
+      expect(next.paymentTerms).toBe('receipt')
+    })
+
+    it('can keep the client without my business details', () => {
+      const old = previous()
+      const next = createNextInvoice(old, { keepDetails: false, keepClient: true, now: LATER })
+      expect(next.to).toEqual(old.to)
+      expect(next.from).toEqual(createBlankInvoice().from)
+      expect(next.currency).toBe('MVR')
+      expect(next.appearance).toEqual(createBlankInvoice().appearance)
+    })
+  })
+
+  describe.each([
+    { keepDetails: true, keepClient: false },
+    { keepDetails: false, keepClient: false },
+    { keepDetails: true, keepClient: true },
+    { keepDetails: false, keepClient: true },
+  ])('whatever is kept (%o)', (choice) => {
     it('advances the number', () => {
-      expect(createNextInvoice(previous(), { keepDetails }).number).toBe('INV-0008')
+      expect(createNextInvoice(previous(), choice).number).toBe('INV-0008')
       const odd = invoiceWith({ number: 'Q-2026/A' })
-      expect(createNextInvoice(odd, { keepDetails }).number).toBe('Q-2026/A-2')
+      expect(createNextInvoice(odd, choice).number).toBe('Q-2026/A-2')
     })
 
     it('is a new record, dated today, with its due date from the default terms', () => {
       const old = previous()
-      const next = createNextInvoice(old, { keepDetails, now: LATER })
+      const next = createNextInvoice(old, { ...choice, now: LATER })
       expect(next.id).not.toBe(old.id)
       expect(next.issueDate).toBe(LATER_DAY)
       expect(next.paymentTerms).toBe('receipt')
@@ -162,7 +202,7 @@ describe('createNextInvoice', () => {
     })
 
     it('passes validation', () => {
-      expect(parseInvoice(createNextInvoice(previous(), { keepDetails })).ok).toBe(true)
+      expect(parseInvoice(createNextInvoice(previous(), choice)).ok).toBe(true)
     })
   })
 })

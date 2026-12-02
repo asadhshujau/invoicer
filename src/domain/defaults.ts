@@ -79,23 +79,27 @@ export function createBlankInvoice({
 export interface NextInvoiceOptions {
   /** The "Keep my business details" checkbox (PLAN.md §4.8). */
   keepDetails: boolean
+  /** The "Keep client details" checkbox, for another invoice to the same client. */
+  keepClient: boolean
   now?: Date
 }
 
 /**
  * The invoice New starts (PLAN.md §4.8): a new record, dated today, whose number follows
- * the previous one whether or not anything else is kept, so numbers are not reused.
+ * the previous one whatever else is kept, so numbers are not reused.
  * With keepDetails, it keeps the seller (with their logo), the signature, the currency,
  * GST and service-charge settings, payment details, terms and appearance; the title
- * follows the kept GST setting. Everything else starts blank: the client and their
- * logo, lines, payments, notes, reference, discount, charges without GST, the exchange
- * rate and the payment terms. Nothing is shared with `previous`.
+ * follows the kept GST setting. With keepClient, it keeps the client (with their logo).
+ * Everything else starts blank: lines, payments, notes, reference, discount, charges
+ * without GST, the exchange rate and the payment terms. Nothing is shared with
+ * `previous`.
  */
 export function createNextInvoice(
   previous: Invoice,
-  { keepDetails, now = new Date() }: NextInvoiceOptions,
+  { keepDetails, keepClient, now = new Date() }: NextInvoiceOptions,
 ): Invoice {
   const next = createBlankInvoice({ now, number: nextInvoiceNumber(previous.number) })
+  if (keepClient) next.to = { ...previous.to }
   if (!keepDetails) return next
 
   const gst = previous.gst && { ...previous.gst }

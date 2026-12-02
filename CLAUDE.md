@@ -38,7 +38,7 @@ npm run e2e         # playwright
 5. **PDF export never depends on a print view on phones.** On a phone the primary action builds a PDF file and saves it to the device (PLAN.md §4.7). On a computer the primary action is the print view. Sharing starts from a direct tap; where file sharing is not supported, show Save only, never a broken button.
 6. **Logo controls are explicit buttons** for both parties: Add (reads "Replace" and replaces when a logo exists) and Remove (only shown when a logo exists). Signature follows the same pattern.
 7. **Destructive actions are confirmed or undoable**: New invoice, import backup, delete line or payment, remove image.
-8. **New invoice** follows PLAN.md §4.8 exactly, including the keep-details checkbox. The invoice number always advances.
+8. **New invoice** follows PLAN.md §4.8 exactly, including the keep-details and keep-client checkboxes. The invoice number always advances.
 9. **The sheet is always light.** Dark mode styles the app chrome only, never the sheet or the PDF.
 10. **Currencies are MVR and USD, default MVR.** Switching currency never converts the typed numbers.
 11. **GST follows PLAN.md §4.5.** Default 8%, with "No GST" as a first-class option. Prices are entered excluding GST. Service charge is off by default; when on, "Charge GST on service charge" defaults to on.

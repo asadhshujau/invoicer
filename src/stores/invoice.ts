@@ -1,7 +1,12 @@
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef, toRaw } from 'vue'
 import { dueDateForTerms, isIsoDate, todayIso } from '@/domain/dates'
-import { createBlankInvoice, createLineItem, createNextInvoice } from '@/domain/defaults'
+import {
+  createBlankInvoice,
+  createLineItem,
+  createNextInvoice,
+  type NextInvoiceOptions,
+} from '@/domain/defaults'
 import { gstForPreset, titleAfterGstChange } from '@/domain/gst'
 import {
   dropMissingImages,
@@ -85,6 +90,9 @@ export interface RemovedLogo {
   side: PartySide
   image: HeldImage
 }
+
+/** The New dialog's checkboxes (PLAN.md §4.8). */
+export type NewInvoiceChoice = Pick<NextInvoiceOptions, 'keepDetails' | 'keepClient'>
 
 /** What startNewInvoice replaced, so undoNewInvoice can put it back in full. */
 export interface ReplacedInvoice {
@@ -525,14 +533,15 @@ export const useInvoiceStore = defineStore('invoice', () => {
   }
 
   /**
-   * New (PLAN.md §4.8): starts the next invoice, keeping the business details or not.
+   * New (PLAN.md §4.8): starts the next invoice, keeping the business details, the
+   * client's, both or neither.
    * The number always advances. The previous invoice and its images are returned for
    * undoNewInvoice; its stored record stays until discardPreviousInvoice.
    */
-  function startNewInvoice(keepDetails: boolean): ReplacedInvoice {
+  function startNewInvoice(choice: NewInvoiceChoice): ReplacedInvoice {
     const previous = structuredClone(toRaw(invoice.value))
     const images = referencedAssetIds(previous).flatMap((id) => assets.hold(id) ?? [])
-    const next = createNextInvoice(previous, { keepDetails })
+    const next = createNextInvoice(previous, choice)
     replaceInvoice(next)
     return { invoice: previous, images, startedId: next.id }
   }

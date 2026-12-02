@@ -1,11 +1,13 @@
 # Invoicer — Implementation Plan
 
 **Status:** Approved 2026-12-02. Implementation starts at Phase 0.
-**Last updated:** 2026-12-02 (revision 17)
+**Last updated:** 2026-12-02 (revision 18)
 **Repository:** `git@github.com:asadhshujau/invoicer.git`
 **Site:** `https://invoicer.shujau.dev` (GitHub Pages, DNS on Cloudflare)
 
 A beautiful, local-first invoice maker. No login, no server. The invoice sheet on screen is the editor and is also exactly what gets exported to PDF.
+
+Revision 18 changes: New gets a second checkbox, **Keep client details**, unticked by default, for another invoice to the same client. Payment terms are not carried over, as you confirmed (§2, §4.8).
 
 Revision 17 changes: Phase 7 records what New resets that §4.8 does not list (payment terms, exchange rate, discount, title), that the undo lasts while its toast is showing, and how the previous record is deleted, including after a page that closed during the undo (§4.8, §5.3, §5.4). The **Download a backup first** link arrives with backup in Phase 8.
 
@@ -73,7 +75,7 @@ Revision 5 changes: English only (all Dhivehi-related decisions removed). Androi
 | --- | --- |
 | PDF export | **On a computer:** browser print view, then "Save as PDF". **On a phone:** print is not available as a dependable option, so the app builds the PDF file itself and saves it to the phone in one tap (§4.7). Both produce the same pages. |
 | Editing model | Edit directly on the invoice sheet. Settings live in a slim side panel. |
-| New invoice | Confirm dialog with a **Keep my business details** checkbox, ticked by default. |
+| New invoice | Confirm dialog with a **Keep my business details** checkbox, ticked by default, and a **Keep client details** checkbox, unticked by default, for another invoice to the same client. Payment terms are not carried over. |
 | Currency | **MVR and USD only, default MVR.** |
 | GST | **Default 8%, with a "No GST" option.** The app accepts any invoice: nothing about GST is enforced or blocks export. |
 | Service charge | Optional, off by default. When on: 10%, with a **Charge GST on service charge** switch, on by default. |
@@ -324,11 +326,12 @@ Choosing **New** opens a confirm dialog:
 
 - Explains that the current invoice will be cleared.
 - Checkbox **Keep my business details** (ticked by default): seller name, address, TIN, contact, seller logo, signature, currency, GST and service-charge settings, payment details, terms, template, accent colour, page size.
+- Checkbox **Keep client details** (unticked by default), for another invoice to the same client: the buyer's name, address, TIN, contact and logo.
 - Link **Download a backup first** (added with backup in Phase 8).
-- On confirm: buyer details, buyer logo, line items, payments, notes, reference and charges are always cleared; the invoice date becomes today; the invoice number advances (`INV-0007` → `INV-0008`).
-- If the box is unticked, everything is cleared back to a blank invoice. The invoice number still advances, so numbers are not reused by accident.
+- On confirm: line items, payments, notes, reference and charges are always cleared, and so are the buyer details and logo unless Keep client details is ticked; the invoice date becomes today; the invoice number advances (`INV-0007` → `INV-0008`).
+- With both boxes unticked, everything is cleared back to a blank invoice. The invoice number still advances, so numbers are not reused by accident. The two boxes are independent: the client can be kept without the business details.
 - An **Undo** toast is available for about 10 seconds and restores the previous invoice in full.
-- Anything not in the list above starts as on a blank invoice even when the box is ticked: payment terms go back to Due on receipt, and the exchange rate, discount and title are reset (the title follows the kept GST setting).
+- Anything not in the list above starts as on a blank invoice even when the box is ticked: payment terms go back to Due on receipt (confirmed: they are not carried over), and the exchange rate, discount and title are reset (the title follows the kept GST setting).
 - New sits in the toolbar on a computer and in the top-bar menu (⋯) on a phone. The dialog shows the number the new invoice will get.
 
 ### 4.9 Offline and install
@@ -596,7 +599,7 @@ Each phase ends with typecheck, lint and tests passing, a check in a real browse
 | 4 | Logos | Image pipeline (validate, downscale, store), logo slots with Add / Replace / Remove for both parties | Logos persist across reload; replace and remove clean up storage |
 | 5 | PDF export | Paged view and pagination, phone Preview, PDF file with Save to phone and Share, print view for computers, filename, page size, one-time hint | Tests confirm one page for a short invoice and clean breaks for a 40-line one, with no edit controls, in both the PDF file and the print view. **Checked by hand in Chrome on an Android phone**: the PDF saves to Downloads, opens correctly, and can be attached or shared in WhatsApp, Viber and Telegram (*done 2026-12-02*, from the test build). Then desktop Chrome, Safari, Firefox. The same check from the installed app is made in Phase 10, once there is a manifest to install from |
 | 6 | Payments + Paid | Payments block, amount paid, balance due, Mark as paid / unpaid, PAID stamp | Partial and full payment flows behave as in §4.6; stamp appears in the PDF only when settled |
-| 7 | New invoice | Confirm dialog, keep-details logic, auto-numbering, undo | Both checkbox states behave as in §4.8; undo restores everything including images |
+| 7 | New invoice | Confirm dialog, keep-details and keep-client logic, auto-numbering, undo | Every checkbox combination behaves as in §4.8; undo restores everything including images |
 | 8 | Extras | Settings panel polish, GST checklist, discount (percentage or fixed, D3), service charge, charges without GST, MVR equivalent, accent colour, Modern and Minimal templates, dark mode, signature, backup export/import, payment-terms presets, example data | Each works end to end; backup round-trips an invoice with images |
 | 9 | Reorder + polish | Drag-and-drop rows, keyboard shortcuts, accessibility pass, motion, empty and error states, multi-tab handling, cross-browser print pass, full pass on an Android phone | Rows reorder by touch, mouse and keyboard; accessibility scan shows no serious issues |
 | 10 | Offline + deploy | Service worker, manifest, icons, update toast, GitHub Actions workflow, production check on `invoicer.shujau.dev` | App loads and works with the network off; install works, and from the installed app on an Android phone a PDF saves, opens and shares as in Phase 5; the workflow deploys; acceptance checklist in §8 fully ticked |

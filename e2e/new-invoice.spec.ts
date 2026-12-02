@@ -73,6 +73,9 @@ test('New keeps my business details by default and advances the number', async (
   await expect(
     dialog(page).getByRole('checkbox', { name: 'Keep my business details' }),
   ).toBeChecked()
+  await expect(
+    dialog(page).getByRole('checkbox', { name: 'Keep client details' }),
+  ).not.toBeChecked()
   await expect(dialog(page)).toContainText('numbered INV-0008')
   await dialog(page).getByRole('button', { name: 'Start new invoice' }).click()
 
@@ -114,6 +117,31 @@ test('New without keeping details clears everything but still advances the numbe
   await page.reload()
   await expect(page.getByLabel('Invoice no.')).toHaveValue('INV-0008')
   await expect(page.getByLabel('Your business name')).toHaveValue('')
+})
+
+test('Keep client details starts another invoice to the same client', async ({
+  page,
+  isMobile,
+}) => {
+  await startWithLogos(page)
+  await openNewDialog(page, isMobile)
+  await dialog(page).getByRole('checkbox', { name: 'Keep client details' }).check()
+  await expect(dialog(page)).toContainText('The lines, payments and notes are cleared')
+  await dialog(page).getByRole('button', { name: 'Start new invoice' }).click()
+
+  await expect(page.getByLabel('Invoice no.')).toHaveValue('INV-0008')
+  await expect(page.getByLabel('Client name')).toHaveValue('Acme Pvt Ltd')
+  await expect(page.getByLabel('Client address')).toHaveValue('H. Sunrise\nMalé')
+  await expect(page.getByLabel('Your business name')).toHaveValue('Coral Reef Studio Pvt Ltd')
+  await expect(page.getByLabel('Description, line 1')).toHaveValue('')
+  await expect(logo(page, 'Client logo')).toBeVisible()
+  await expect(logo(page, 'Your logo')).toBeVisible()
+
+  await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 15_000 })
+  await expect.poll(() => storedCounts(page)).toEqual({ invoices: 1, images: 2 })
+  await page.reload()
+  await expect(page.getByLabel('Client name')).toHaveValue('Acme Pvt Ltd')
+  await expect(logo(page, 'Client logo')).toBeVisible()
 })
 
 test('Undo puts the previous invoice back in full, logos included', async ({ page, isMobile }) => {

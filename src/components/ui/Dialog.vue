@@ -9,9 +9,10 @@ import {
 } from 'reka-ui'
 import { watch } from 'vue'
 
-// A small centred dialog: a title, a sentence or two, and its buttons in the `actions`
-// slot. Closes with Escape or a click outside; focus stays inside while it is open.
-defineProps<{ title: string; description: string }>()
+// A small centred dialog: a title, a sentence or two (the `description` prop, or the
+// `description` slot for text with markup), and its buttons in the `actions` slot.
+// Closes with Escape or a click outside; focus stays inside while it is open.
+defineProps<{ title: string; description?: string }>()
 const open = defineModel<boolean>('open', { required: true })
 
 // Opened from a menu item, focus would go back to an item that has gone, leaving it
@@ -50,7 +51,9 @@ function onCloseAutoFocus(event: Event): void {
         @close-auto-focus="onCloseAutoFocus"
       >
         <DialogTitle class="text-base font-semibold">{{ title }}</DialogTitle>
-        <DialogDescription class="text-sm text-fg-muted">{{ description }}</DialogDescription>
+        <DialogDescription class="text-sm text-fg-muted">
+          <slot name="description">{{ description }}</slot>
+        </DialogDescription>
         <slot />
         <div class="mt-2 flex flex-wrap justify-end gap-2">
           <slot name="actions" />
