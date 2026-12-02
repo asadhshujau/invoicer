@@ -4,8 +4,10 @@ import {
   CURRENCIES,
   CURRENCY_CODES,
   DEFAULT_CURRENCY,
+  formatExchangeRate,
   formatMoney,
   formatMoneyWithCode,
+  parseExchangeRate,
   parseMoney,
   toReportingCurrency,
 } from './currency'
@@ -38,5 +40,20 @@ describe('reporting equivalent', () => {
     expect(toReportingCurrency(3, 'USD', 154_250)).toBe(46) // 46.275
     expect(toReportingCurrency(1, 'USD', 155_000)).toBe(16) // 15.5 rounds up
     expect(toReportingCurrency(0, 'USD', 154_200)).toBe(0)
+  })
+})
+
+describe('exchange rates', () => {
+  it('shows two to four decimals', () => {
+    expect(formatExchangeRate(154_200)).toBe('15.42')
+    expect(formatExchangeRate(154_250)).toBe('15.425')
+    expect(formatExchangeRate(154_213)).toBe('15.4213')
+    expect(formatExchangeRate(10_000)).toBe('1.00')
+  })
+
+  it('reads what people type, to four decimals', () => {
+    expect(parseExchangeRate('15.42')).toBe(154_200)
+    expect(parseExchangeRate('15.42135')).toBe(154_214)
+    expect(parseExchangeRate('abc')).toBeNull()
   })
 })

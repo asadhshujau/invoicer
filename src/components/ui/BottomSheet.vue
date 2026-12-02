@@ -16,6 +16,8 @@ import IconButton from './IconButton.vue'
 // button, Escape, a tap outside, or a swipe down on its top edge.
 defineProps<{ title: string; description: string }>()
 const open = defineModel<boolean>('open', { required: true })
+// Where focus goes on closing can be decided by the parent: prevent the event's default.
+const emit = defineEmits<{ closeAutoFocus: [event: Event] }>()
 
 // A swipe further than this, or faster than this, closes the sheet.
 const CLOSE_DISTANCE_PX = 96
@@ -57,6 +59,7 @@ const contentStyle = computed(() =>
       <DialogContent
         class="fixed inset-x-0 bottom-0 z-40 mx-auto flex max-h-[85dvh] max-w-xl flex-col rounded-t-card bg-surface pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-fg shadow-pop outline-none motion-safe:transition-transform motion-safe:data-[state=closed]:animate-sheet-out motion-safe:data-[state=open]:animate-sheet-in"
         :style="contentStyle"
+        @close-auto-focus="emit('closeAutoFocus', $event)"
       >
         <div
           class="shrink-0 cursor-grab touch-none select-none"

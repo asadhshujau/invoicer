@@ -1,5 +1,6 @@
+import { formatExchangeRate } from './currency'
 import { GST_TREATMENTS } from './gst'
-import type { Invoice } from './invoice'
+import type { CurrencyCode, Invoice } from './invoice'
 import { formatPercent } from './money'
 import type { Totals } from './totals'
 
@@ -90,4 +91,30 @@ export function summaryRows(invoice: Invoice, totals: Totals): SummaryRow[] {
     )
   }
   return rows
+}
+
+/**
+ * "Show MVR equivalent" on a USD invoice (PLAN.md §4.5): the exchange rate typed in, and
+ * the GST and total in rufiyaa, shown under the totals. null when it does not apply.
+ */
+export interface EquivalentSummary {
+  /** "1 USD = 15.42 MVR" */
+  rate: string
+  rows: { key: 'gst' | 'total'; label: string; amountMinor: number }[]
+  currency: CurrencyCode
+}
+
+export function equivalentSummary(invoice: Invoice, totals: Totals): EquivalentSummary | null {
+  const equivalent = totals.reportingEquivalent
+  if (!equivalent || invoice.mvrPerUsdE4 === null) return null
+  const code = equivalent.currency
+  const rows: EquivalentSummary['rows'] = []
+  if (invoice.gst)
+    rows.push({ key: 'gst', label: `GST in ${code}`, amountMinor: equivalent.gstMinor })
+  rows.push({ key: 'total', label: `Total in ${code}`, amountMinor: equivalent.totalMinor })
+  return {
+    rate: `1 ${invoice.currency} = ${formatExchangeRate(invoice.mvrPerUsdE4)} ${code}`,
+    rows,
+    currency: code,
+  }
 }

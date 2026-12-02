@@ -7,15 +7,18 @@ import {
   createNextInvoice,
   type NextInvoiceOptions,
 } from '@/domain/defaults'
-import { gstForPreset, titleAfterGstChange } from '@/domain/gst'
+import { DEFAULT_SERVICE_CHARGE, gstForPreset, titleAfterGstChange } from '@/domain/gst'
 import {
   dropMissingImages,
   referencedAssetIds,
   type ImageSaveResult,
   type PreparedImage,
 } from '@/domain/images'
+import { isAccentColor } from '@/domain/color'
 import type {
   CurrencyCode,
+  Discount,
+  ExtraCharge,
   GstPreset,
   Invoice,
   LineItem,
@@ -23,8 +26,11 @@ import type {
   Party,
   Payment,
   PaymentTerms,
+  ServiceCharge,
+  TemplateName,
 } from '@/domain/invoice'
-import { LIMITS } from '@/domain/invoice'
+import { LIMITS, withinLimit } from '@/domain/invoice'
+import { newId } from '@/domain/ids'
 import { duplicateLineItem, isBlankLine, lineFitsLimits } from '@/domain/lines'
 import { nextInvoiceNumber } from '@/domain/numbering'
 import { createPayment, hasSettlingPayment, markAsPaid as settle } from '@/domain/payments'
@@ -85,6 +91,14 @@ export interface RemovedPayment {
   index: number
 }
 
+export type ExtraChargePatch = Partial<Pick<ExtraCharge, 'label' | 'amountMinor'>>
+
+/** A charge without GST taken out, and where it was. */
+export interface RemovedExtraCharge {
+  charge: ExtraCharge
+  index: number
+}
+
 /** What removeLogo took out, so restoreLogo can put it back. */
 export interface RemovedLogo {
   side: PartySide
@@ -136,6 +150,7 @@ export const useInvoiceStore = defineStore('invoice', () => {
   const totals = computed(() => computeTotals(invoice.value))
   const canAddLine = computed(() => invoice.value.items.length < LIMITS.items)
   const canAddPayment = computed(() => invoice.value.payments.length < LIMITS.payments)
+  const canAddExtraCharge = computed(() => invoice.value.extraCharges.length < LIMITS.extraCharges)
   /** Whether Mark as unpaid has a payment of its own to take back. */
   const canMarkUnpaid = computed(() => hasSettlingPayment(invoice.value.payments))
   /** The number New will give the next invoice. */
@@ -285,6 +300,121 @@ export const useInvoiceStore = defineStore('invoice', () => {
     })
   }
 
+  /**
+   * "Show MVR equivalent" (PLAN.md §4.5): the rate as MVR per USD × 10 000, or null for
+   * off. A rate of zero or beyond LIMITS is refused (false).
+   */
+  function setExchangeRate(rateE4: number | null): boolean {
+    if (rateE4 !== null && (!withinLimit(rateE4, LIMITS.mvrPerUsdE4) || rateE4 === 0)) return false
+    if (invoice.value.mvrPerUsdE4 === rateE4) return true
+    change((draft) => {
+      draft.mvrPerUsdE4 = rateE4
+    })
+    return true
+  }
+
+  /** Service charge on (10%, with GST on it) or off (PLAN.md §4.5). */
+  function setServiceChargeOn(on: boolean): void {
+    if ((invoice.value.serviceCharge !== null) === on) return
+    change((draft) => {
+      draft.serviceCharge = on ? { ...DEFAULT_SERVICE_CHARGE } : null
+    })
+  }
+
+  /** Changes the service charge's rate or its GST switch. Refused when it is off or out of range. */
+  function updateServiceCharge(patch: Partial<ServiceCharge>): boolean {
+    if (!invoice.value.serviceCharge) return false
+    const rate = patch.rateMilliPercent
+    if (rate !== undefined && !withinLimit(rate, LIMITS.rateMilliPercent)) return false
+    change((draft) => {
+      if (draft.serviceCharge) Object.assign(draft.serviceCharge, patch)
+    })
+    return true
+  }
+
+  /**
+   * The discount (PLAN.md D3) as a percentage or a fixed amount, or null for none. Its
+   * value means a different thing for each kind, so it starts again at zero with a new one.
+   */
+  function setDiscountKind(kind: Discount['kind'] | null): void {
+    if ((invoice.value.discount?.kind ?? null) === kind) return
+    change((draft) => {
+      draft.discount = kind === null ? null : { kind, value: 0 }
+    })
+  }
+
+  /** Thousandths of a percent, or minor units, as the kind says. Refused out of range. */
+  function setDiscountValue(value: number): boolean {
+    const discount = invoice.value.discount
+    if (!discount) return false
+    const max = discount.kind === 'percent' ? LIMITS.rateMilliPercent : LIMITS.amountMinor
+    if (!withinLimit(value, max)) return false
+    change((draft) => {
+      if (draft.discount) draft.discount.value = value
+    })
+    return true
+  }
+
+  function findExtraCharge(id: string): ExtraCharge | undefined {
+    return invoice.value.extraCharges.find((charge) => charge.id === id)
+  }
+
+  /** Adds a charge without GST, such as Green Tax. Returns its id, or null at the limit. */
+  function addExtraCharge(): string | null {
+    if (!canAddExtraCharge.value) return null
+    const charge: ExtraCharge = { id: newId(), label: '', amountMinor: 0 }
+    change((draft) => {
+      draft.extraCharges.push(charge)
+    })
+    return charge.id
+  }
+
+  function updateExtraCharge(id: string, patch: ExtraChargePatch): boolean {
+    const charge = findExtraCharge(id)
+    if (!charge) return false
+    const amount = patch.amountMinor
+    if (amount !== undefined && !withinLimit(amount, LIMITS.amountMinor)) return false
+    change(() => Object.assign(charge, patch))
+    return true
+  }
+
+  function removeExtraCharge(id: string): RemovedExtraCharge | null {
+    const index = invoice.value.extraCharges.findIndex((charge) => charge.id === id)
+    const charge = invoice.value.extraCharges[index]
+    if (!charge) return null
+    const removed = { charge: structuredClone(toRaw(charge)), index }
+    change((draft) => {
+      draft.extraCharges.splice(index, 1)
+    })
+    return removed
+  }
+
+  function restoreExtraCharge(removed: RemovedExtraCharge): void {
+    if (findExtraCharge(removed.charge.id) || !canAddExtraCharge.value) return
+    change((draft) => {
+      const index = Math.min(removed.index, draft.extraCharges.length)
+      draft.extraCharges.splice(index, 0, structuredClone(removed.charge))
+    })
+  }
+
+  function setTemplate(template: TemplateName): void {
+    if (invoice.value.appearance.template === template) return
+    change((draft) => {
+      draft.appearance.template = template
+    })
+  }
+
+  /** The sheet's brand colour, as #rrggbb. Anything else is refused (false). */
+  function setAccent(color: string): boolean {
+    if (!isAccentColor(color)) return false
+    const accent = color.toLowerCase()
+    if (invoice.value.appearance.accent === accent) return true
+    change((draft) => {
+      draft.appearance.accent = accent
+    })
+    return true
+  }
+
   function setPageSize(pageSize: PageSize): void {
     if (invoice.value.appearance.pageSize === pageSize) return
     change((draft) => {
@@ -302,11 +432,7 @@ export const useInvoiceStore = defineStore('invoice', () => {
 
   /** A typed rate makes the GST custom. Ignored with No GST or beyond 100%. */
   function setGstRate(rateMilliPercent: number): void {
-    const valid =
-      Number.isSafeInteger(rateMilliPercent) &&
-      rateMilliPercent >= 0 &&
-      rateMilliPercent <= LIMITS.rateMilliPercent
-    if (!invoice.value.gst || !valid) return
+    if (!invoice.value.gst || !withinLimit(rateMilliPercent, LIMITS.rateMilliPercent)) return
     change((draft) => {
       draft.gst = { preset: 'custom', rateMilliPercent }
     })
@@ -411,9 +537,8 @@ export const useInvoiceStore = defineStore('invoice', () => {
     const payment = findPayment(id)
     if (!payment) return false
     if (patch.date !== undefined && !isIsoDate(patch.date)) return false
-    if (patch.amountMinor !== undefined) {
-      const amount = patch.amountMinor
-      if (!Number.isSafeInteger(amount) || amount < 0 || amount > LIMITS.amountMinor) return false
+    if (patch.amountMinor !== undefined && !withinLimit(patch.amountMinor, LIMITS.amountMinor)) {
+      return false
     }
     change(() => Object.assign(payment, patch))
     return true
@@ -589,6 +714,7 @@ export const useInvoiceStore = defineStore('invoice', () => {
     nextNumber,
     canAddLine,
     canAddPayment,
+    canAddExtraCharge,
     canMarkUnpaid,
     loadState,
     storageIssue,
@@ -607,6 +733,17 @@ export const useInvoiceStore = defineStore('invoice', () => {
     setDueDate,
     setCurrency,
     setPageSize,
+    setExchangeRate,
+    setServiceChargeOn,
+    updateServiceCharge,
+    setDiscountKind,
+    setDiscountValue,
+    addExtraCharge,
+    updateExtraCharge,
+    removeExtraCharge,
+    restoreExtraCharge,
+    setTemplate,
+    setAccent,
     addPayment,
     updatePayment,
     removePayment,

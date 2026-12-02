@@ -134,3 +134,8 @@ export const LIMITS = {
   mvrPerUsdE4: 1_000_000,
   textLength: 10_000,
 } as const
+
+/** True for a whole number from 0 to `max`: how every bounded value in LIMITS is checked. */
+export function withinLimit(value: number, max: number): boolean {
+  return Number.isSafeInteger(value) && value >= 0 && value <= max
+}

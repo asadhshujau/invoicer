@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, shallowRef } from 'vue'
+import type { ChecklistField } from '@/domain/checklist'
 import { getMeta, setMeta } from '@/storage/meta'
 
 /**
@@ -37,6 +38,8 @@ export const NEW_INVOICE_UNDO_MS = 10_000
 export const useUiStore = defineStore('ui', () => {
   /** The settings bottom sheet, on phones and tablets. */
   const settingsSheetOpen = ref(false)
+  /** A field to focus once the settings sheet has closed (the GST checklist). */
+  const fieldToFocus = ref<ChecklistField | null>(null)
   /** The settings side panel, on computers. */
   const settingsPanelOpen = ref(true)
   /** Editing, or the phone's Preview of the real pages. */
@@ -119,6 +122,7 @@ export const useUiStore = defineStore('ui', () => {
     loadPrintHint,
     markPrintHintSeen,
     settingsSheetOpen,
+    fieldToFocus,
     settingsPanelOpen,
     newInvoiceDialogOpen,
     toast,

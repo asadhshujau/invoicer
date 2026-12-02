@@ -44,6 +44,7 @@ const tinId = useId()
       :placeholder="words.name"
       autocapitalize="words"
       :autocomplete="side === 'from' ? 'organization' : 'off'"
+      :data-checklist="`${side}.name`"
       class="text-sheet-lg font-semibold"
       @update:model-value="store.updateParty(side, { name: $event })"
     />
@@ -53,6 +54,7 @@ const tinId = useId()
       placeholder="Address"
       autocapitalize="words"
       autocomplete="off"
+      :data-checklist="`${side}.address`"
       @update:model-value="store.updateParty(side, { address: $event })"
     />
     <div v-if="!paged || party.tin.trim()" class="flex items-center gap-[0.5em]">
@@ -65,6 +67,7 @@ const tinId = useId()
         autocapitalize="characters"
         autocomplete="off"
         spellcheck="false"
+        :data-checklist="`${side}.tin`"
         @update:model-value="store.updateParty(side, { tin: $event })"
       />
     </div>

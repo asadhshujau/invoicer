@@ -54,6 +54,7 @@ const valueClass = '@table:justify-end @table:text-right @table:[text-align-last
           autocapitalize="characters"
           spellcheck="false"
           :class="valueClass"
+          data-checklist="number"
           @update:model-value="store.updateDetails({ number: $event })"
         />
       </template>
@@ -64,6 +65,7 @@ const valueClass = '@table:justify-end @table:text-right @table:[text-align-last
         :model-value="store.invoice.issueDate"
         label="Invoice date"
         :class="valueClass"
+        data-checklist="issueDate"
         @update:model-value="$event && store.setIssueDate($event)"
       />
 

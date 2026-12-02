@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fullInvoice, invoiceWith, line, payment } from './test-fixtures'
-import { summaryRows } from './summary'
+import { equivalentSummary, summaryRows } from './summary'
 import { computeTotals } from './totals'
 import type { Invoice } from './invoice'
 
@@ -102,5 +102,44 @@ describe('summaryRows', () => {
   it('shows a custom rate with its decimals', () => {
     const invoice = invoiceWith({ gst: { preset: 'custom', rateMilliPercent: 12_500 } })
     expect(rowsOf(invoice).find((row) => row.key === 'gst')?.label).toBe('GST 12.5%')
+  })
+})
+
+describe('equivalentSummary', () => {
+  function equivalentOf(invoice: Invoice) {
+    return equivalentSummary(invoice, computeTotals(invoice))
+  }
+
+  it('shows the rate, and GST and total in MVR, on a USD invoice with a rate', () => {
+    const invoice = invoiceWith({
+      currency: 'USD',
+      mvrPerUsdE4: 154_200,
+      items: [line(1000, 10_000)],
+    })
+    expect(equivalentOf(invoice)).toEqual({
+      rate: '1 USD = 15.42 MVR',
+      currency: 'MVR',
+      rows: [
+        { key: 'gst', label: 'GST in MVR', amountMinor: 12_336 },
+        { key: 'total', label: 'Total in MVR', amountMinor: 166_536 },
+      ],
+    })
+  })
+
+  it('leaves out the GST row with No GST', () => {
+    const invoice = invoiceWith({
+      currency: 'USD',
+      gst: null,
+      mvrPerUsdE4: 154_250,
+      items: [line(1000, 10_000)],
+    })
+    const summary = equivalentOf(invoice)
+    expect(summary?.rate).toBe('1 USD = 15.425 MVR')
+    expect(summary?.rows.map((row) => row.key)).toEqual(['total'])
+  })
+
+  it('is not shown without a rate, or on an MVR invoice that still holds one', () => {
+    expect(equivalentOf(invoiceWith({ currency: 'USD' }))).toBeNull()
+    expect(equivalentOf(invoiceWith({ currency: 'MVR', mvrPerUsdE4: 154_200 }))).toBeNull()
   })
 })

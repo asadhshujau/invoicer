@@ -106,6 +106,7 @@ const menuItemClass =
       placeholder="Description"
       autocapitalize="sentences"
       data-field="description"
+      :data-checklist="number === 1 ? 'items' : undefined"
       class="[grid-area:desc]"
       @update:model-value="update({ description: $event })"
       @keydown.enter="onEnter"

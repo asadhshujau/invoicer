@@ -14,6 +14,7 @@ import PageMeasure from '@/components/paper/PageMeasure.vue'
 import PagePreview from '@/components/paper/PagePreview.vue'
 import BottomSheet from '@/components/ui/BottomSheet.vue'
 import { useAutosave } from '@/composables/useAutosave'
+import { focusSheetField } from '@/composables/useJumpToField'
 import { useIsDesktop } from '@/composables/useMediaQuery'
 import { usePageStyle } from '@/composables/usePageStyle'
 import { providePagination } from '@/composables/usePagination'
@@ -36,6 +37,14 @@ usePrintSetup()
 
 const pageStyle = usePageStyle()
 const settingsPanelId = useId()
+
+// The GST checklist closes the settings sheet to go to a field: focus goes there, not
+// back to the Settings button.
+function onSettingsClosed(event: Event): void {
+  const field = ui.fieldToFocus
+  ui.fieldToFocus = null
+  if (field && focusSheetField(field)) event.preventDefault()
+}
 
 // Phones and tablets use the settings bottom sheet; computers the side panel.
 const isDesktop = useIsDesktop()
@@ -98,7 +107,8 @@ watch(isDesktop, (desktop) => {
     <BottomSheet
       v-model:open="ui.settingsSheetOpen"
       title="Settings"
-      description="Currency, GST and page size for this invoice."
+      description="Currency, GST, charges and appearance for this invoice."
+      @close-auto-focus="onSettingsClosed"
     >
       <SettingsPanel />
     </BottomSheet>

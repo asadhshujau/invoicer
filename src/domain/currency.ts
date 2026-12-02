@@ -1,5 +1,5 @@
 import type { CurrencyCode } from './invoice'
-import { formatMinor, mulDivRound, parseMinor } from './money'
+import { formatMinor, formatScaled, mulDivRound, parseMinor, parseScaled } from './money'
 
 export interface Currency {
   code: CurrencyCode
@@ -26,6 +26,16 @@ export const REPORTING_CURRENCY: CurrencyCode = 'MVR'
 
 /** Exchange rates are stored × 10 000 (4 decimal places). */
 export const EXCHANGE_RATE_DECIMALS = 4
+
+/** 154200 → "15.42". At least two decimals, at most four. */
+export function formatExchangeRate(rateE4: number): string {
+  return formatScaled(rateE4, EXCHANGE_RATE_DECIMALS, 2)
+}
+
+/** "15.42" → 154200, or null for text that is not a number. */
+export function parseExchangeRate(text: string): number | null {
+  return parseScaled(text, EXCHANGE_RATE_DECIMALS)
+}
 
 export function currencyDecimals(code: CurrencyCode): number {
   return CURRENCIES[code].decimals
