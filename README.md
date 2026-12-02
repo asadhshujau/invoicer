@@ -28,18 +28,13 @@ npm run dev
 | `npm run test`      | Unit tests (Vitest)                             |
 | `npm run e2e`       | End-to-end tests (Playwright), phone size first |
 
-## Phase 5 trial: saving a PDF on an Android phone
+## Test build on a phone
 
-A page at `/trial/` builds a PDF from a sample invoice page, so the capture library, resolution and file size can be settled on a real phone (PLAN.md §7). It is not part of the app's build. It is published on its own, by running **Deploy PDF trial** by hand from the Actions tab, to:
+Before the release in Phase 10, the current build can be published for testing on a phone by running **Deploy test build** by hand from the Actions tab (it checks typecheck, lint and tests first). It is served at:
 
-**https://asadhshujau.github.io/invoicer/trial/**
+**https://asadhshujau.github.io/invoicer/**
 
-1. On the phone, in Chrome, open the link. The card at the top should say *Secure context: yes* and *File sharing: supported*.
-2. For each library (start at 200 dpi, JPEG 92, then try 3 pages and 300 dpi): **Build PDF** → **Save to phone** → open the file from Downloads and zoom in → **Share** → send it in WhatsApp, Viber and Telegram. Try **Use my own logo** with a photo from the gallery.
-3. In Chrome's menu choose **Add to home screen** / **Install app**, open the trial from the home screen (the card should say *installed app*), and repeat a Save and a Share.
-4. **Copy results** and send them back, with notes on anything that looked wrong.
-
-Locally the trial is at `http://localhost:5173/trial/` under `npm run dev`. Build it alone with `npx vite build --config vite.trial.config.ts` (output in `dist-trial/`).
+Invoices typed in there are test data: browser storage belongs to the web address, so they will not appear at `invoicer.shujau.dev` later. A push to `main` deploys nothing yet.
 
 ## Stack
 

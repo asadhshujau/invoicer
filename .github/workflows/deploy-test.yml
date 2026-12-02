@@ -1,8 +1,8 @@
-# Publishes only the Phase 5 PDF trial page (PLAN.md §7) to GitHub Pages, so it can be
-# tried on an Android phone at https://asadhshujau.github.io/invoicer/trial/.
-# Run by hand from the Actions tab; a push deploys nothing. Phase 10 replaces this
-# with the app's own deploy (PLAN.md §5.6).
-name: Deploy PDF trial
+# Publishes the app's current build to GitHub Pages for testing on a phone, at
+# https://asadhshujau.github.io/invoicer/ (PLAN.md §5.6). Run by hand from the Actions
+# tab; a push deploys nothing. Invoices typed in there are test data: they stay with that
+# address. Phase 10 replaces this with the release deploy to invoicer.shujau.dev.
+name: Deploy test build
 
 on:
   workflow_dispatch:
@@ -29,17 +29,17 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run test
-      - run: npx vite build --config vite.trial.config.ts
+      - run: npx vite build
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: dist-trial
+          path: dist
 
   deploy:
     needs: build
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}trial/
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5

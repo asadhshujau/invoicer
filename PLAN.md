@@ -1,11 +1,13 @@
 # Invoicer — Implementation Plan
 
 **Status:** Approved 2026-12-02. Implementation starts at Phase 0.
-**Last updated:** 2026-12-02 (revision 14)
+**Last updated:** 2026-12-02 (revision 15)
 **Repository:** `git@github.com:asadhshujau/invoicer.git`
 **Site:** `https://invoicer.shujau.dev` (GitHub Pages, DNS on Cloudflare)
 
 A beautiful, local-first invoice maker. No login, no server. The invoice sheet on screen is the editor and is also exactly what gets exported to PDF.
+
+Revision 15 changes: the trial page is retired; the hand-run workflow now publishes the app's own build to `asadhshujau.github.io/invoicer/` for testing on a phone before the release (§5.6).
 
 Revision 14 changes: Phase 6 records how payments appear on the page, what the phone's bottom bar shows for Mark as paid, and what Paid offers when the recorded payments settled the invoice (§4.1, §4.6).
 
@@ -527,7 +529,7 @@ Print view (computers, and "Print" on a phone where supported):
 
 No `CNAME` file is needed in the repository when deploying through GitHub Actions.
 
-**Before Phase 10:** only the Phase 5 PDF trial page is published, at `https://asadhshujau.github.io/invoicer/trial/`, by `.github/workflows/deploy-trial.yml`. It runs only when started by hand from the Actions tab, checks typecheck, lint and tests first, and publishes nothing of the app, so no invoice is ever kept at that address. Phase 10 replaces it with the deploy above; once the custom domain is set, the `github.io` address redirects to it.
+**Before Phase 10:** the current build can be published for testing at `https://asadhshujau.github.io/invoicer/` by `.github/workflows/deploy-test.yml`. It runs only when started by hand from the Actions tab, checks typecheck, lint and tests first, and is for checks on a phone that cannot be made from a computer (Phase 5 onwards). Invoices typed in there are test data, kept by that address only. Phase 10 replaces it with the release deploy above; once the custom domain is set, the `github.io` address redirects to it. (Until Phase 5's trial was done, this workflow published only the trial page, which has since been removed.)
 
 ### 5.7 Folder structure
 
