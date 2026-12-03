@@ -1,11 +1,13 @@
 # Invoicer — Implementation Plan
 
 **Status:** v1 released 2026-12-03 at `https://invoicer.shujau.dev`.
-**Last updated:** 2026-12-03 (revision 26)
+**Last updated:** 2026-12-03 (revision 27)
 **Repository:** `git@github.com:asadhshujau/invoicer.git`
 **Site:** `https://invoicer.shujau.dev` (GitHub Pages, DNS on Cloudflare)
 
 A beautiful, local-first invoice maker. No login, no server. The invoice sheet on screen is the editor and is also exactly what gets exported to PDF.
+
+Revision 27 changes: you tested the app on an **iPhone** on 2026-12-03 and it works, so iPhone testing is no longer in §9 (§1, §10).
 
 Revision 26 changes: receipts, credit notes, debit notes and quotes are **not planned** for this app; you are keeping other document types for a separate product (2026-12-03). Removed from §9 and marked in §1.
 
@@ -78,7 +80,7 @@ Revision 5 changes: English only (all Dhivehi-related decisions removed). Androi
 - GST-inclusive price entry; more than one GST rate on a single invoice.
 - Receipts, credit notes, debit notes, quotes. Not planned for this app at all: other document types belong to a separate product (decided 2026-12-03).
 - Currencies other than MVR and USD.
-- iPhone-specific testing and fixes.
+- iPhone-specific testing and fixes. (*Checked by hand on an iPhone after v1, 2026-12-03: works.*)
 - Any language other than English.
 
 ---
@@ -746,7 +748,6 @@ After v1:
 
 ## 9. Later (not in v1)
 
-- iPhone: testing and any fixes it needs.
 - Selectable, searchable text in the PDF saved from a phone (means drawing each template a second time with a PDF library).
 - GST-inclusive price entry; several GST rates on one invoice.
 - More currencies.
@@ -765,6 +766,7 @@ What is needed from you, and when:
 - *Done 2026-12-03, from the first release after v1:* the open app showed **Update now**, and updating kept the invoice; the signature moving to a new page with the part above it (§5.5) was **checked by hand on an Android phone**.
 - *Done 2026-12-03:* saved clients (Phase 11) **checked by hand on an Android phone**: a client saved with a PDF, chosen for a new invoice, and removed with Undo.
 - *Done 2026-12-03:* saved items (Phase 12) and the invoice list (Phase 13) **checked by hand on an Android phone**.
+- *Done 2026-12-03:* the app **checked by hand on an iPhone**: works, no fixes needed.
 
 ---
 
