@@ -1,11 +1,13 @@
 # Invoicer — Implementation Plan
 
 **Status:** v1 released 2026-12-03 at `https://invoicer.shujau.dev`.
-**Last updated:** 2026-12-03 (revision 25)
+**Last updated:** 2026-12-03 (revision 26)
 **Repository:** `git@github.com:asadhshujau/invoicer.git`
 **Site:** `https://invoicer.shujau.dev` (GitHub Pages, DNS on Cloudflare)
 
 A beautiful, local-first invoice maker. No login, no server. The invoice sheet on screen is the editor and is also exactly what gets exported to PDF.
+
+Revision 26 changes: receipts, credit notes, debit notes and quotes are **not planned** for this app; you are keeping other document types for a separate product (2026-12-03). Removed from §9 and marked in §1.
 
 Revision 25 changes: a **responsibility line** says the person making an invoice is responsible for it, and that the app's makers accept none for false or misleading invoices. It shows in a notice above the invoice that can be dismissed but comes back on every load, and permanently at the foot of the settings under **About Invoicer**. In the app only, never on the invoice, as you decided on 2026-12-03 (§2, §4.11).
 
@@ -74,7 +76,7 @@ Revision 5 changes: English only (all Dhivehi-related decisions removed). Androi
 - An invoice list / history (designed for, not built — see §5.4; built after v1, §4.14).
 - Saved client address book, product catalogue (built after v1 as saved clients and saved items, §4.12, §4.13).
 - GST-inclusive price entry; more than one GST rate on a single invoice.
-- Receipts, credit notes, debit notes, quotes.
+- Receipts, credit notes, debit notes, quotes. Not planned for this app at all: other document types belong to a separate product (decided 2026-12-03).
 - Currencies other than MVR and USD.
 - iPhone-specific testing and fixes.
 - Any language other than English.
@@ -747,7 +749,6 @@ After v1:
 - iPhone: testing and any fixes it needs.
 - Selectable, searchable text in the PDF saved from a phone (means drawing each template a second time with a PDF library).
 - GST-inclusive price entry; several GST rates on one invoice.
-- Receipts, credit notes and debit notes.
 - More currencies.
 - Payment QR code; "Page 1 of 2" numbering.
 
