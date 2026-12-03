@@ -98,4 +98,59 @@ describe('planPages', () => {
     const blocks = [block('header', 990), block('row', 980, 10, true)]
     expect(planPages(blocks, layout).tooTall).toEqual(['row'])
   })
+
+  describe('a block kept with the one before it', () => {
+    const footer = (signatureHeight: number): MeasuredBlock[] => [
+      block('header', 300),
+      block('totals', 200, 24),
+      block('payments', 150, 32),
+      block('notes', 150, 40),
+      { ...block('signature', signatureHeight, 40), keepWithPrevious: true },
+    ]
+
+    it('stays where it is when it fits', () => {
+      // 300 + 224 + 182 + 190 + 100 = 996
+      expect(planPages(footer(60), layout).pages).toEqual([
+        ['header', 'totals', 'payments', 'notes', 'signature'],
+      ])
+    })
+
+    it('takes the block before it to the next page instead of going alone', () => {
+      expect(planPages(footer(100), layout).pages).toEqual([
+        ['header', 'totals', 'payments'],
+        ['notes', 'signature'],
+      ])
+    })
+
+    it('goes alone when the two would not fit on one page together', () => {
+      const blocks = [
+        block('header', 300),
+        block('notes', 600, 40),
+        { ...block('signature', 400, 40), keepWithPrevious: true },
+      ]
+      expect(planPages(blocks, layout).pages).toEqual([['header', 'notes'], ['signature']])
+    })
+
+    it('never leaves a page empty to keep the two together', () => {
+      const blocks = [
+        block('notes', 900),
+        { ...block('signature', 200, 40), keepWithPrevious: true },
+      ]
+      expect(planPages(blocks, layout).pages).toEqual([['notes'], ['signature']])
+    })
+
+    it('lets the block before it move as a whole when that is what does not fit', () => {
+      const blocks = [
+        block('header', 300),
+        block('totals', 200, 24),
+        block('payments', 500, 32),
+        block('notes', 150, 40),
+        { ...block('signature', 100, 40), keepWithPrevious: true },
+      ]
+      expect(planPages(blocks, layout).pages).toEqual([
+        ['header', 'totals'],
+        ['payments', 'notes', 'signature'],
+      ])
+    })
+  })
 })

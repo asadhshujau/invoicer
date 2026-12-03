@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { openWith } from './helpers'
+import { drawSignature, openWith } from './helpers'
 
 // Phase 8 (PLAN.md §7): the settings, templates and accent colour, dark mode, the
 // signature, backup and the example invoice, each end to end, on a phone first.
@@ -117,25 +117,6 @@ test('template, colour and dark mode change the chrome and the page, never the p
   await expect(head).toHaveCSS('background-color', 'rgb(15, 110, 102)')
   await expect(printed(page).locator('article').first()).toHaveCSS('background-color', PAPER)
 })
-
-async function drawSignature(page: Page) {
-  const canvas = page.getByTestId('signature-canvas')
-  const box = await canvas.boundingBox()
-  if (!box) throw new Error('No signature pad')
-  const at = (x: number, y: number) => [box.x + box.width * x, box.y + box.height * y] as const
-  await page.mouse.move(...at(0.2, 0.6))
-  await page.mouse.down()
-  for (const [x, y] of [
-    [0.35, 0.3],
-    [0.5, 0.7],
-    [0.65, 0.35],
-    [0.8, 0.6],
-  ] as const) {
-    await page.mouse.move(...at(x, y), { steps: 5 })
-  }
-  await page.mouse.up()
-  await page.getByRole('button', { name: 'Use signature' }).click()
-}
 
 test('a drawn signature with a name is kept, printed, and removed with undo', async ({ page }) => {
   await openWith(page)

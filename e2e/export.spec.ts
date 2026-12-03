@@ -5,6 +5,7 @@ import {
   buildPdfFile,
   bytesOf,
   capturedPages,
+  drawSignature,
   expectSize,
   openWith,
   printToPdf,
@@ -64,6 +65,49 @@ test('a 40-line invoice breaks cleanly, the same in the PDF file and the print v
   await page.keyboard.press('Escape')
   const print = await printToPdf(page)
   expect(print.pages).toBe(pages.length)
+})
+
+test('the signature never starts a page without the notes above it', async ({ page, isMobile }) => {
+  await openWith(page, { lines: 6 })
+  const sheet = page.getByTestId('sheet')
+  await sheet.getByRole('button', { name: 'Add signature' }).click()
+  await page.getByRole('menuitem', { name: 'Draw signature' }).click()
+  await drawSignature(page)
+  await expect(sheet.getByTestId('signature-image')).toBeVisible()
+
+  // Longer and longer terms push the foot of the invoice down, past the page break.
+  const terms = sheet.getByLabel('Terms', { exact: true })
+  let text = ''
+  let carried = false
+  for (let line = 1; line <= 60 && !carried; line++) {
+    text += `${line}. A term of the agreement.\n`
+    await terms.fill(text)
+    await expect(page.getByTestId('save-indicator')).toHaveText('Saved')
+    const pages = await page.evaluate(() =>
+      [...document.querySelectorAll('[data-print-root] [data-page]')].map((element) =>
+        [...element.querySelectorAll<HTMLElement>('[data-block]')].map(
+          (block) => block.dataset.block,
+        ),
+      ),
+    )
+    // It starts with everything on one page, so the break is crossed on the way.
+    if (line === 1) expect(pages).toHaveLength(1)
+    const withSignature = pages.find((blocks) => blocks.includes('signature'))
+    expect(withSignature?.[0], `with ${line} lines of terms`).not.toBe('signature')
+    carried = withSignature?.[0] === 'notes'
+  }
+  // The break did fall between the totals and the notes at some point.
+  expect(carried).toBe(true)
+
+  // The PDF file and the print view have the same two pages.
+  await buildPdfFile(page, isMobile)
+  const captured = await capturedPages(page)
+  expect(captured).toHaveLength(2)
+  for (const one of captured) expect(one.overflow).toBeLessThanOrEqual(0)
+  await page.screenshot({ path: test.info().outputPath('export.png'), fullPage: true })
+  expect(readPdf(await bytesOf(await savePdfFile(page, isMobile))).pages).toBe(2)
+  await page.keyboard.press('Escape')
+  expect((await printToPdf(page)).pages).toBe(2)
 })
 
 test('the page plan holds while print styles apply', async ({ page }) => {

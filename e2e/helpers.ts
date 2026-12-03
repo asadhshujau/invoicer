@@ -106,6 +106,26 @@ export async function openWith(page: Page, options: Options = {}) {
   return record
 }
 
+/** Draws a signature in the open signature pad and uses it. */
+export async function drawSignature(page: Page) {
+  const canvas = page.getByTestId('signature-canvas')
+  const box = await canvas.boundingBox()
+  if (!box) throw new Error('No signature pad')
+  const at = (x: number, y: number) => [box.x + box.width * x, box.y + box.height * y] as const
+  await page.mouse.move(...at(0.2, 0.6))
+  await page.mouse.down()
+  for (const [x, y] of [
+    [0.35, 0.3],
+    [0.5, 0.7],
+    [0.65, 0.35],
+    [0.8, 0.6],
+  ] as const) {
+    await page.mouse.move(...at(x, y), { steps: 5 })
+  }
+  await page.mouse.up()
+  await page.getByRole('button', { name: 'Use signature' }).click()
+}
+
 /** Opens the export sheet the device's way and waits for the file. */
 export async function buildPdfFile(page: Page, isMobile: boolean) {
   if (isMobile) {

@@ -58,6 +58,12 @@ const PX_PER_MM = 96 / 25.4
 
 const ROW_PREFIX = 'row:'
 
+/**
+ * Parts that never start a page without the part printed just before them: the
+ * signature goes over with the notes, payment details and terms.
+ */
+const KEEP_WITH_PREVIOUS: Partial<Record<string, string>> = { signature: 'notes' }
+
 function segmentsFor(keys: readonly string[]): PageSegment[] {
   const segments: PageSegment[] = []
   for (const key of keys) {
@@ -126,11 +132,14 @@ function createPagination(): Pagination {
     for (const element of article.querySelectorAll<HTMLElement>('[data-block], [data-line-id]')) {
       const rect = element.getBoundingClientRect()
       const lineId = element.dataset.lineId
+      const key = lineId ? `${ROW_PREFIX}${lineId}` : (element.dataset.block ?? '')
+      const keepWith = KEEP_WITH_PREVIOUS[key]
       blocks.push({
-        key: lineId ? `${ROW_PREFIX}${lineId}` : (element.dataset.block ?? ''),
+        key,
         height: rect.height,
         spaceBefore: previousBottom === null ? 0 : rect.top - previousBottom,
         row: lineId !== undefined,
+        keepWithPrevious: keepWith !== undefined && blocks.at(-1)?.key === keepWith,
       })
       previousBottom = rect.bottom
     }
