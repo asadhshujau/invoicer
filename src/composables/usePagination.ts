@@ -60,9 +60,10 @@ const ROW_PREFIX = 'row:'
 
 /**
  * Parts that never start a page without the part printed just before them: the
- * signature goes over with the notes, payment details and terms.
+ * signature goes over with the notes, payment details and terms, or, when none is
+ * filled in, with the payments, or the totals when there are no payments.
  */
-const KEEP_WITH_PREVIOUS: Partial<Record<string, string>> = { signature: 'notes' }
+const KEEP_WITH_PREVIOUS: ReadonlySet<string> = new Set(['signature'])
 
 function segmentsFor(keys: readonly string[]): PageSegment[] {
   const segments: PageSegment[] = []
@@ -133,13 +134,12 @@ function createPagination(): Pagination {
       const rect = element.getBoundingClientRect()
       const lineId = element.dataset.lineId
       const key = lineId ? `${ROW_PREFIX}${lineId}` : (element.dataset.block ?? '')
-      const keepWith = KEEP_WITH_PREVIOUS[key]
       blocks.push({
         key,
         height: rect.height,
         spaceBefore: previousBottom === null ? 0 : rect.top - previousBottom,
         row: lineId !== undefined,
-        keepWithPrevious: keepWith !== undefined && blocks.at(-1)?.key === keepWith,
+        keepWithPrevious: KEEP_WITH_PREVIOUS.has(key),
       })
       previousBottom = rect.bottom
     }
