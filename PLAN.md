@@ -698,7 +698,7 @@ None. Everything raised so far has been answered.
 What is needed from you, and when:
 
 - *Done:* the Save PDF trial (§7), the Phase 5, Phase 8 and Phase 9 phone checks, the Cloudflare DNS record and the domain verification (§5.6), and the Phase 10 release: the custom domain with HTTPS, the check on an Android phone from the installed app, and desktop Safari, Firefox and Edge (2026-12-03).
-- **After the next release:** the open app shows **Update now**, and updating keeps the invoice.
+- *Done 2026-12-03, from the first release after v1:* the open app showed **Update now**, and updating kept the invoice; the signature moving to a new page with the part above it (§5.5) was **checked by hand on an Android phone**.
 
 ---
 
