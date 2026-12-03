@@ -663,7 +663,7 @@ After v1:
 
 | # | Phase | Delivers | Done when |
 | --- | --- | --- | --- |
-| 11 | Saved clients | §4.12: clients saved on export, Choose client, remove with undo, the list in the backup | Choosing, replacing (with undo), removing (with undo) and the backup round trip work at phone and desktop size, and the list survives a reload (*built 2026-12-03*: checked by test in Chrome at phone and desktop size; waiting for the check on an Android phone) |
+| 11 | Saved clients | §4.12: clients saved on export, Choose client, remove with undo, the list in the backup | Choosing, replacing (with undo), removing (with undo) and the backup round trip work at phone and desktop size, and the list survives a reload (*done 2026-12-03*: checked by test in Chrome at phone and desktop size, and by hand on an Android phone) |
 
 **Two things to prove first in Phase 5, before building the rest of it:**
 
@@ -719,8 +719,8 @@ None. Everything raised so far has been answered.
 What is needed from you, and when:
 
 - *Done:* the Save PDF trial (§7), the Phase 5, Phase 8 and Phase 9 phone checks, the Cloudflare DNS record and the domain verification (§5.6), and the Phase 10 release: the custom domain with HTTPS, the check on an Android phone from the installed app, and desktop Safari, Firefox and Edge (2026-12-03).
-- **Saved clients (Phase 11), on an Android phone, once released:** save a PDF for a client, start a new invoice, fill the client in with Choose client, and remove one with Undo.
 - *Done 2026-12-03, from the first release after v1:* the open app showed **Update now**, and updating kept the invoice; the signature moving to a new page with the part above it (§5.5) was **checked by hand on an Android phone**.
+- *Done 2026-12-03:* saved clients (Phase 11) **checked by hand on an Android phone**: a client saved with a PDF, chosen for a new invoice, and removed with Undo.
 
 ---
 
