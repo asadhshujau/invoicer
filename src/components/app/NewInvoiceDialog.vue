@@ -2,19 +2,18 @@
 import { computed, reactive, useId, watch } from 'vue'
 import Button from '@/components/ui/Button.vue'
 import Dialog from '@/components/ui/Dialog.vue'
-import { useBackup } from '@/composables/useBackup'
 import { useSwapUndo } from '@/composables/useSwapUndo'
+import { useInvoicesStore } from '@/stores/invoices'
 import { useInvoiceStore, type NewInvoiceChoice } from '@/stores/invoice'
 import { useUiStore } from '@/stores/ui'
 
-// New (PLAN.md §4.8): confirms clearing the invoice, with Keep my business details ticked
-// and Keep client details unticked, then offers an undo that puts the previous invoice
-// back in full. The previous record is deleted from storage once that offer has ended.
-// A link saves a backup of the invoice first, for keeping a copy.
+// New (PLAN.md §4.8): starts the next invoice, with Keep my business details ticked and
+// Keep client details unticked. The open invoice is saved and stays in the list
+// (§4.14); the undo opens it again and deletes the new one.
 const store = useInvoiceStore()
+const invoices = useInvoicesStore()
 const ui = useUiStore()
-const { offerSwapUndo } = useSwapUndo()
-const { downloadBackup } = useBackup()
+const { offerSwapUndo, showNotSaved } = useSwapUndo()
 
 const DEFAULT_CHOICE: NewInvoiceChoice = { keepDetails: true, keepClient: false }
 const choice = reactive<NewInvoiceChoice>({ ...DEFAULT_CHOICE })
@@ -22,7 +21,10 @@ const choice = reactive<NewInvoiceChoice>({ ...DEFAULT_CHOICE })
 watch(
   () => ui.newInvoiceDialogOpen,
   (open) => {
-    if (open) Object.assign(choice, DEFAULT_CHOICE)
+    if (!open) return
+    Object.assign(choice, DEFAULT_CHOICE)
+    // Another tab may have started an invoice since: its number is taken.
+    void invoices.load()
   },
 )
 
@@ -45,20 +47,21 @@ const options = [
 
 const cleared = computed(() => (choice.keepClient ? 'The lines' : 'The client, lines'))
 
-function start(): void {
-  const replaced = store.startNewInvoice({ ...choice })
+async function start(): Promise<void> {
   ui.newInvoiceDialogOpen = false
-  offerSwapUndo('New invoice started', replaced)
+  const replaced = await store.startNewInvoice({ ...choice }, invoices.nextNumber)
+  if (replaced) offerSwapUndo('New invoice started', replaced)
+  else showNotSaved('a new invoice wasn’t started')
 }
 </script>
 
 <template>
   <Dialog v-model:open="ui.newInvoiceDialogOpen" title="Start a new invoice?">
     <template #description>
-      {{ cleared }}, payments and notes are cleared, and the new invoice is numbered
+      The new invoice is numbered
       <!-- Kept on one line: a number like INV-0008 would otherwise break at its hyphen. -->
-      <span class="whitespace-nowrap">{{ store.nextNumber }}</span>. You can undo this for a few
-      seconds.
+      <span class="whitespace-nowrap">{{ invoices.nextNumber }}</span>. {{ cleared }}, payments and
+      notes start empty. This invoice stays in Invoices.
     </template>
     <label
       v-for="option in options"
@@ -77,13 +80,6 @@ function start(): void {
         <span :id="option.hintId" class="text-fg-muted">{{ option.hint }}</span>
       </span>
     </label>
-    <button
-      type="button"
-      class="self-start rounded-control text-sm font-medium text-primary underline underline-offset-2 outline-none hover:text-primary-hover focus-visible:ring-2 focus-visible:ring-focus"
-      @click="downloadBackup"
-    >
-      Download a backup first
-    </button>
     <template #actions>
       <Button @click="ui.newInvoiceDialogOpen = false">Cancel</Button>
       <Button variant="primary" @click="start">Start new invoice</Button>

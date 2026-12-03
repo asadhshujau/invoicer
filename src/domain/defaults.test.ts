@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { createBlankInvoice, createLineItem, createNextInvoice } from './defaults'
+import {
+  createBlankInvoice,
+  createDuplicateInvoice,
+  createLineItem,
+  createNextInvoice,
+} from './defaults'
 import { SCHEMA_VERSION } from './invoice'
 import { parseInvoice } from './schema'
 import { FIXED_NOW, FIXED_TODAY, fullInvoice, invoiceWith } from './test-fixtures'
@@ -204,5 +209,39 @@ describe('createNextInvoice', () => {
     it('passes validation', () => {
       expect(parseInvoice(createNextInvoice(previous(), choice)).ok).toBe(true)
     })
+  })
+})
+
+describe('createDuplicateInvoice', () => {
+  it('copies everything but the payments, as a new invoice dated today', () => {
+    const source = fullInvoice()
+    const copy = createDuplicateInvoice(source, { number: 'INV-0012', now: FIXED_NOW })
+    expect(copy.id).not.toBe(source.id)
+    expect(copy.number).toBe('INV-0012')
+    expect(copy.issueDate).toBe(FIXED_TODAY)
+    // Net 15 from today.
+    expect(copy.dueDate).toBe('2026-12-17')
+    expect(copy.payments).toEqual([])
+    expect(copy.to).toEqual(source.to)
+    expect(copy.from).toEqual(source.from)
+    expect(copy.signature).toEqual(source.signature)
+    expect(copy.notes).toBe(source.notes)
+    const withoutId = (item: { description: string; quantityMilli: number }) => [
+      item.description,
+      item.quantityMilli,
+    ]
+    expect(copy.items.map(withoutId)).toEqual(source.items.map(withoutId))
+    expect(copy.items.every((item, index) => item.id !== source.items[index]?.id)).toBe(true)
+    expect(copy.createdAt).toBe(FIXED_NOW.toISOString())
+    expect(parseInvoice(copy).ok).toBe(true)
+  })
+
+  it('keeps a custom due date, and shares nothing with the original', () => {
+    const source = invoiceWith({ paymentTerms: 'custom', dueDate: '2027-01-31' })
+    const copy = createDuplicateInvoice(source, { number: 'INV-0002', now: FIXED_NOW })
+    expect(copy.dueDate).toBe('2027-01-31')
+    const [first] = copy.items
+    if (first) first.description = 'Changed'
+    expect(source.items[0]?.description).toBe('')
   })
 })

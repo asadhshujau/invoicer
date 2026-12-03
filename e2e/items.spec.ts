@@ -106,7 +106,7 @@ test('the saved items travel in the backup', async ({ page, isMobile }, testInfo
   await menu(page, 'Import backup')
   await (await picker).setFiles(file)
   await page
-    .getByRole('dialog', { name: 'Replace this invoice?' })
+    .getByRole('dialog', { name: 'Import this backup?' })
     .getByRole('button', { name: 'Import backup' })
     .click()
   await expect(addSaved(page)).toBeVisible()

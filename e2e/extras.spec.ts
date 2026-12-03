@@ -169,18 +169,25 @@ test('a backup round-trips the invoice with its logo and signature', async ({
   const backup = JSON.parse(await readFile(file, 'utf8')) as { assets: unknown[] }
   expect(backup.assets).toHaveLength(2)
 
-  // Start again with nothing kept, then bring the backup back.
+  // Start again with nothing kept and delete the invoice, then bring the backup back.
   if (isMobile) await menu(page, 'New invoice')
   else await page.getByRole('button', { name: 'New', exact: true }).click()
   await page.getByRole('checkbox', { name: 'Keep my business details' }).uncheck()
   await page.getByRole('button', { name: 'Start new invoice' }).click()
   await expect(sheet(page).getByLabel('Client name')).toHaveValue('')
+  await page.getByRole('banner').getByRole('button', { name: 'Invoices' }).click()
+  const list = page.getByRole('dialog', { name: 'Invoices' })
+  await list.getByRole('button', { name: 'Actions, INV-0007' }).click()
+  await page.getByRole('menuitem', { name: 'Delete' }).click()
+  await expect(list).toContainText('INV-0007 deleted')
+  await page.keyboard.press('Escape')
 
   const picker = page.waitForEvent('filechooser')
   await menu(page, 'Import backup')
   await (await picker).setFiles(file)
-  const confirm = page.getByRole('dialog', { name: 'Replace this invoice?' })
-  await expect(confirm).toContainText('INV-0007 for Acme Pvt Ltd')
+  const confirm = page.getByRole('dialog', { name: 'Import this backup?' })
+  await expect(confirm).toContainText('Adds 1 invoice that isn’t here yet')
+  await expect(confirm).toContainText('opens INV-0007 for Acme Pvt Ltd')
   await confirm.getByRole('button', { name: 'Import backup' }).click()
   await expect(page.getByTestId('toast')).toContainText('Backup imported')
 
@@ -208,11 +215,11 @@ test('a file that is not a backup is refused in plain words', async ({ page }, t
   await expect(sheet(page).getByLabel('Client name')).toHaveValue('Acme Pvt Ltd')
 })
 
-test('Load example fills the sheet and can be undone', async ({ page }) => {
+test('Load example opens a sample as a new invoice and can be undone', async ({ page }) => {
   await openWith(page)
   await menu(page, 'Load example')
   await expect(sheet(page).getByLabel('Your business name')).toHaveValue('Coral Lane Design Studio')
-  await expect(sheet(page).getByLabel('Invoice no.')).toHaveValue('INV-0007')
+  await expect(sheet(page).getByLabel('Invoice no.')).toHaveValue('INV-0008')
   await page.getByTestId('toast').getByRole('button', { name: 'Undo' }).click()
   await expect(sheet(page).getByLabel('Your business name')).toHaveValue(
     'Coral Reef Studio Pvt Ltd',

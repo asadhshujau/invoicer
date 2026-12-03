@@ -1,6 +1,5 @@
 import * as v from 'valibot'
 import { clientDetails, SavedClientsSchema, type ClientDetails, type SavedClient } from './clients'
-import { newId } from './ids'
 import {
   dropClientLogo,
   dropMissingImages,
@@ -15,13 +14,16 @@ import { readStoredInvoice } from './migrations'
 import { itemDetails, SavedItemsSchema, type ItemDetails, type SavedItem } from './savedItems'
 
 /**
- * The backup file (PLAN.md §4.10, §5.3): one JSON file holding the invoice, its images,
- * the saved clients (§4.12) and the saved items (§4.13).
+ * The backup file (PLAN.md §4.10, §5.3): one JSON file holding every invoice, their
+ * images, the saved clients (§4.12) and the saved items (§4.13).
  *
- *   { app: 'invoicer', schemaVersion, invoice, assets: [{ id, mime, dataUrl }], clients, items }
+ *   { app: 'invoicer', schemaVersion, invoice, invoices, assets: [{ id, mime, dataUrl }],
+ *     clients, items }
  *
+ * `invoice` is the one that was open, and `invoices` the others (§4.14), so an older copy
+ * of the app, which reads only `invoice`, can still import the open one. `invoices`,
  * `clients` and `items` were added after v1 and are optional when read: a backup made
- * before them has none. An older copy of the app ignores them.
+ * before them has none.
  *
  * Reading one checks it as strictly as a stored record: the invoice goes through the
  * same migrations and validation, and each image is checked by its bytes, not by the
@@ -40,6 +42,7 @@ export interface BackupFile {
   app: typeof BACKUP_APP
   schemaVersion: number
   invoice: Invoice
+  invoices: Invoice[]
   assets: BackupAsset[]
   clients: SavedClient[]
   items: SavedItem[]
@@ -52,8 +55,11 @@ export interface ImageBytes {
   bytes: Uint8Array
 }
 
-/** The largest backup file read: the invoice's text plus three images at their limit. */
+/** The largest backup file read. Invoices share their logo and signature, so this is plenty. */
 export const MAX_BACKUP_BYTES = 30 * 1024 * 1024
+
+/** The most invoices, and images, one backup holds: far more than a file of 30 MB could. */
+export const MAX_BACKUP_INVOICES = 5000
 
 // ---------------------------------------------------------------------------------------
 // Base64, by hand in chunks: btoa takes a string of bytes, and spreading a large array
@@ -90,23 +96,30 @@ export function dataUrlBytes(url: string): Uint8Array | null {
 
 // ---------------------------------------------------------------------------------------
 
-/** The saved lists a backup carries along with the invoice. */
-export interface SavedLists {
+/** What a backup carries besides the open invoice. */
+export interface BackupExtras {
+  /** The invoices that were not open. */
+  invoices?: readonly Invoice[]
   clients?: readonly SavedClient[]
   items?: readonly SavedItem[]
 }
 
-/** The backup of an invoice, with the images it uses, and the saved clients and items. */
+/**
+ * The backup of the open invoice and the others, with the images they use, and the saved
+ * clients and items.
+ */
 export function buildBackup(
   invoice: Invoice,
   images: readonly ImageBytes[],
-  { clients = [], items = [] }: SavedLists = {},
+  { invoices = [], clients = [], items = [] }: BackupExtras = {},
 ): BackupFile {
-  const used = new Set(referencedAssetIds(invoice))
+  const others = invoices.filter((other) => other.id !== invoice.id)
+  const used = new Set([invoice, ...others].flatMap(referencedAssetIds))
   return {
     app: BACKUP_APP,
     schemaVersion: invoice.schemaVersion,
     invoice,
+    invoices: [...others],
     assets: images
       .filter((image) => used.has(image.id))
       .map((image) => ({
@@ -125,9 +138,10 @@ export type BackupProblem = 'tooLarge' | 'notBackup' | 'newer' | 'damaged'
 export type ParsedBackup =
   | {
       ok: true
-      invoice: Invoice
+      /** Every invoice in the file, the one that was open first. */
+      invoices: Invoice[]
       images: ImageBytes[]
-      /** Images the invoice used that were missing or unreadable, now left off it. */
+      /** Images the invoices used that were missing or unreadable, now left off them. */
       skippedImages: number
       /** The saved clients in the file, if any. */
       clients: ClientDetails[]
@@ -140,6 +154,7 @@ const BackupSchema = v.object({
   app: v.literal(BACKUP_APP),
   schemaVersion: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
   invoice: v.unknown(),
+  invoices: v.optional(v.pipe(v.array(v.unknown()), v.maxLength(MAX_BACKUP_INVOICES))),
   assets: v.pipe(
     v.array(
       v.object({
@@ -148,7 +163,7 @@ const BackupSchema = v.object({
         dataUrl: v.pipe(v.string(), v.maxLength(Math.ceil((IMAGE_LIMITS.maxBytes * 4) / 3) + 100)),
       }),
     ),
-    v.maxLength(10),
+    v.maxLength(MAX_BACKUP_INVOICES),
   ),
   clients: v.optional(SavedClientsSchema),
   items: v.optional(SavedItemsSchema),
@@ -156,8 +171,8 @@ const BackupSchema = v.object({
 
 /**
  * Reads a backup file's text. An image that is missing, not one of the accepted types or
- * over the size limit is left off the invoice and counted in `skippedImages`; the rest
- * of the invoice is still imported. Anything else wrong refuses the whole file.
+ * over the size limit is left off its invoice and counted in `skippedImages`; the rest is
+ * still imported. Anything else wrong, in any invoice, refuses the whole file.
  */
 export function parseBackup(text: string): ParsedBackup {
   if (text.length > MAX_BACKUP_BYTES) return { ok: false, problem: 'tooLarge' }
@@ -171,49 +186,31 @@ export function parseBackup(text: string): ParsedBackup {
   if (!file.success) return { ok: false, problem: 'notBackup' }
   if (file.output.schemaVersion > SCHEMA_VERSION) return { ok: false, problem: 'newer' }
 
-  const read = readStoredInvoice(file.output.invoice)
-  if (!read.ok) return { ok: false, problem: read.reason === 'newer' ? 'newer' : 'damaged' }
-  const invoice = read.invoice
-  // A backup from when the client could have a logo: it is left out, quietly, as on load.
-  dropClientLogo(invoice)
+  const invoices: Invoice[] = []
+  for (const raw of [file.output.invoice, ...(file.output.invoices ?? [])]) {
+    const read = readStoredInvoice(raw)
+    if (!read.ok) return { ok: false, problem: read.reason === 'newer' ? 'newer' : 'damaged' }
+    // A backup from when the client could have a logo: it is left out, quietly, as on load.
+    dropClientLogo(read.invoice)
+    invoices.push(read.invoice)
+  }
+  if (new Set(invoices.map((invoice) => invoice.id)).size !== invoices.length) {
+    return { ok: false, problem: 'damaged' }
+  }
 
-  const images: ImageBytes[] = []
-  for (const id of referencedAssetIds(invoice)) {
+  // Invoices share images (the logo, the signature): each is read once.
+  const images = new Map<string, ImageBytes>()
+  const unusable = new Set<string>()
+  for (const id of new Set(invoices.flatMap(referencedAssetIds))) {
     const asset = file.output.assets.find((candidate) => candidate.id === id)
     const bytes = asset ? dataUrlBytes(asset.dataUrl) : null
     const mime = bytes && bytes.length <= IMAGE_LIMITS.maxBytes ? sniffImageType(bytes) : null
-    if (bytes && mime) images.push({ id, mime, bytes })
+    if (bytes && mime) images.set(id, { id, mime, bytes })
+    else unusable.add(id)
   }
-  const missing = new Set(referencedAssetIds(invoice))
-  for (const image of images) missing.delete(image.id)
-  dropMissingImages(invoice, missing)
+  for (const invoice of invoices) dropMissingImages(invoice, unusable)
+  const skippedImages = unusable.size
   const clients = (file.output.clients ?? []).map(clientDetails)
   const items = (file.output.items ?? []).map(itemDetails)
-  return { ok: true, invoice, images, skippedImages: missing.size, clients, items }
-}
-
-/**
- * The invoice and images under new ids, so an import never collides with what is
- * stored, even when the same backup is imported twice.
- */
-export function withNewIds<T extends { id: string }>(
-  invoice: Invoice,
-  images: readonly T[],
-): { invoice: Invoice; images: T[] } {
-  const ids = new Map(images.map((image) => [image.id, newId()]))
-  const rename = (id: string | null) => (id === null ? null : (ids.get(id) ?? id))
-  const renamed: Invoice = {
-    ...invoice,
-    id: newId(),
-    from: { ...invoice.from, logoAssetId: rename(invoice.from.logoAssetId) },
-    to: { ...invoice.to, logoAssetId: rename(invoice.to.logoAssetId) },
-    signature: invoice.signature && {
-      ...invoice.signature,
-      assetId: rename(invoice.signature.assetId) ?? invoice.signature.assetId,
-    },
-  }
-  return {
-    invoice: renamed,
-    images: images.map((image) => ({ ...image, id: ids.get(image.id) ?? image.id })),
-  }
+  return { ok: true, invoices, images: [...images.values()], skippedImages, clients, items }
 }

@@ -84,13 +84,28 @@ describe('refresh', () => {
     const first = await openTab()
     const second = await openTab()
     expect(await first.store.setLogo(image())).toBe('ok')
-    first.store.startNewInvoice({ keepDetails: true, keepClient: false })
+    await first.store.startNewInvoice({ keepDetails: true, keepClient: false }, 'INV-0002')
     await first.store.save()
 
     expect(await second.store.refresh()).toBe(true)
     expect(second.store.invoice.id).toBe(first.store.invoice.id)
     expect(second.store.invoice.number).toBe(first.store.invoice.number)
     expect(second.assets.get(second.store.invoice.from.logoAssetId)).not.toBeNull()
+  })
+
+  it('follows an invoice opened from the list in another tab', async () => {
+    const first = await openTab()
+    first.store.updateDetails({ notes: 'The first invoice' })
+    await first.store.save()
+    const firstId = first.store.invoice.id
+    await first.store.startNewInvoice({ keepDetails: true, keepClient: false }, 'INV-0002')
+    await first.store.save()
+    const second = await openTab()
+    expect(second.store.invoice.number).toBe('INV-0002')
+
+    expect(await first.store.openInvoice(firstId)).toBe('ok')
+    expect(await second.store.refresh()).toBe(true)
+    expect(second.store.invoice.notes).toBe('The first invoice')
   })
 
   it('frees the images it no longer shows', async () => {

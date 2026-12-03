@@ -7,11 +7,12 @@ import { fullInvoice, invoiceWith } from '@/domain/test-fixtures'
 import { connect, DB_NAME, DB_VERSION, disconnect, StorageUnavailableError } from './db'
 import {
   deleteUnlessCurrent,
-  deleteStrayInvoices,
   InvalidInvoiceError,
   invoiceRepository,
   loadCurrentInvoice,
+  readAllInvoices,
   saveCurrentInvoice,
+  setCurrentInvoice,
 } from './invoiceRepository'
 import { getMeta, setMeta } from './meta'
 import {
@@ -189,29 +190,38 @@ describe('after New', () => {
   })
 })
 
-describe('stray invoices', () => {
-  it('deletes readable invoices other than the current one', async () => {
-    const left = invoiceWith()
-    const current = invoiceWith()
-    await putRawInvoice(structuredClone(left), false)
-    await saveCurrentInvoice(current)
-    expect(await deleteStrayInvoices()).toBe(1)
-    expect(await invoiceRepository.list()).toEqual([current.id])
-  })
-
-  it('never deletes one that cannot be read, damaged or from a newer version', async () => {
+describe('the invoice list', () => {
+  it('reads every readable invoice, and counts the ones it cannot read', async () => {
+    const first = invoiceWith()
+    const second = fullInvoice()
     const damaged = { ...invoiceWith(), payments: 'lost' }
     const newer = { ...invoiceWith(), schemaVersion: SCHEMA_VERSION + 1 }
+    await putRawInvoice(structuredClone(first), false)
     await putRawInvoice(damaged, false)
     await putRawInvoice(newer, false)
-    await saveCurrentInvoice(invoiceWith())
-    expect(await deleteStrayInvoices()).toBe(0)
-    expect(await invoiceRepository.list()).toHaveLength(3)
+    await saveCurrentInvoice(second)
+
+    const read = await readAllInvoices()
+    expect(read.invoices.map((invoice) => invoice.id).sort()).toEqual([first.id, second.id].sort())
+    expect(read.unreadable).toBe(2)
+    expect(read.ids).toHaveLength(4)
+    // Reading never changes what is stored.
+    expect(await invoiceRepository.list()).toHaveLength(4)
   })
 
-  it('deletes nothing while there is no current invoice', async () => {
-    await putRawInvoice(structuredClone(invoiceWith()), false)
-    expect(await deleteStrayInvoices()).toBe(0)
-    expect(await invoiceRepository.list()).toHaveLength(1)
+  it('reads an older invoice through the migrations', async () => {
+    await putRawInvoice(structuredClone(INVOICE_V1), false)
+    const read = await readAllInvoices()
+    expect(read.invoices).toHaveLength(1)
+    expect(read.unreadable).toBe(0)
+  })
+
+  it('makes an invoice opened from the list the one the app opens to', async () => {
+    const first = invoiceWith()
+    const second = invoiceWith()
+    await putRawInvoice(structuredClone(first), false)
+    await saveCurrentInvoice(second)
+    await setCurrentInvoice(first.id)
+    expect(await loadCurrentInvoice()).toMatchObject({ status: 'found', invoice: { id: first.id } })
   })
 })

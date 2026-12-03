@@ -1,8 +1,8 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { parseBackup, withNewIds } from '@/domain/backup'
+import { parseBackup } from '@/domain/backup'
 import { fullInvoice } from '@/domain/test-fixtures'
-import { invoiceRepository } from '@/storage/invoiceRepository'
+import { invoiceRepository, readAllInvoices } from '@/storage/invoiceRepository'
 import { referencedAssetIds } from '@/domain/images'
 import type { Invoice } from '@/domain/invoice'
 import {
@@ -16,9 +16,9 @@ import {
 import { useAssetsStore, type HeldImage } from './assets'
 import { useInvoiceStore } from './invoice'
 
-// Backup (PLAN.md §4.10, §5.3): a file that round-trips an invoice with its images, an
-// import that replaces the invoice and can be undone, and Load example, which works the
-// same way.
+// Backup (PLAN.md §4.10, §4.14, §5.3): a file that round-trips every invoice with its
+// images, an import that adds invoices and opens the first, undone by deleting them all,
+// and Load example, which starts a new invoice the same way.
 
 async function openStore() {
   setActivePinia(createPinia())
@@ -37,11 +37,8 @@ async function settle(store: ReturnType<typeof useInvoiceStore>) {
   await useAssetsStore().idle()
 }
 
-/** What the import flow does with a file: parse it, then give its images new ids. */
-function readBackup(text: string): {
-  invoice: ReturnType<typeof fullInvoice>
-  images: HeldImage[]
-} {
+/** What the import flow does with a file: parse it, and turn its images into Blobs. */
+function readBackup(text: string): { invoices: Invoice[]; images: HeldImage[] } {
   const parsed = parseBackup(text)
   if (!parsed.ok) throw new Error(parsed.problem)
   const images = parsed.images.map((image) => ({
@@ -51,7 +48,7 @@ function readBackup(text: string): {
     width: 40,
     height: 20,
   }))
-  return withNewIds(parsed.invoice, images)
+  return { invoices: parsed.invoices, images }
 }
 
 /** A PNG's signature and a few bytes: enough to be read as a PNG by its bytes. */
@@ -74,50 +71,62 @@ afterEach(() => {
 })
 
 describe('backup', () => {
-  it('round-trips an invoice with its images, even after the originals are gone', async () => {
-    const original = fullInvoice()
-    await putInvoiceWithImages(original)
+  it('round-trips every invoice with its images, even after the originals are gone', async () => {
+    const open = fullInvoice()
+    // Another invoice sharing the logo and signature, as New with kept details makes.
+    const other = {
+      ...fullInvoice(),
+      number: 'INV-0006',
+      from: open.from,
+      signature: open.signature,
+    }
+    await putRawInvoice(structuredClone(other), false)
+    await putInvoiceWithImages(open)
     let { store } = await openStore()
-    const text = JSON.stringify(await store.backupFile())
+    const text = JSON.stringify(await store.backupFile({ invoices: [other] }))
 
     // A fresh browser: nothing stored.
     await useFreshDatabase()
     ;({ store } = await openStore())
     const backup = readBackup(text)
-    const { result } = await store.importInvoice(backup.invoice, backup.images)
-    expect(result).toBe('ok')
+    expect(backup.invoices.map((invoice) => invoice.id)).toEqual([open.id, other.id])
+    const imported = await store.importInvoices(backup.invoices, backup.images)
+    expect(imported?.result).toBe('ok')
     await settle(store)
 
     const reloaded = await reload()
-    const assets = reloaded.assets
-    const { from, signature } = reloaded.store.invoice
-    // The same invoice under new ids: its own, and its images'.
-    expect(reloaded.store.invoice).toEqual({
-      ...original,
-      id: reloaded.store.invoice.id,
-      from: { ...original.from, logoAssetId: from.logoAssetId },
-      signature: { signerName: original.signature?.signerName, assetId: signature?.assetId },
-      updatedAt: reloaded.store.invoice.updatedAt,
-    })
-    expect(reloaded.store.invoice.id).not.toBe(original.id)
-    expect(from.logoAssetId).not.toBe(original.from.logoAssetId)
-    // The images came with it, under their new ids.
-    expect(assets.get(from.logoAssetId)).not.toBeNull()
-    expect(assets.get(signature?.assetId)).not.toBeNull()
-    expect(await storedAssetIds()).toEqual([from.logoAssetId, signature?.assetId].sort())
+    // The one that was open opens, exactly as it was, under its own ids.
+    expect(reloaded.store.invoice).toEqual({ ...open, updatedAt: reloaded.store.invoice.updatedAt })
+    expect(reloaded.assets.get(open.from.logoAssetId)).not.toBeNull()
+    expect(reloaded.assets.get(open.signature?.assetId)).not.toBeNull()
+    const stored = await readAllInvoices()
+    expect(stored.invoices.find((invoice) => invoice.id === other.id)).toEqual(other)
+    expect(await storedAssetIds()).toEqual([open.from.logoAssetId, open.signature?.assetId].sort())
   })
 
-  it('replaces the current invoice; Undo puts it back, and the import is deleted', async () => {
+  it('adds invoices beside the open one; Undo opens it again and deletes them all', async () => {
     const current = fullInvoice()
     await putInvoiceWithImages(current)
     const { store } = await openStore()
-    const backup = readBackup(JSON.stringify(await store.backupFile()))
-    backup.invoice.number = 'INV-0099'
+    const first = { ...fullInvoice(), number: 'INV-0099' }
+    const second = { ...fullInvoice(), number: 'INV-0100' }
+    const images = [first, second].flatMap((invoice) =>
+      referencedAssetIds(invoice).map((id) => ({
+        id,
+        blob: new Blob([PNG], { type: 'image/png' }),
+        mime: 'image/png' as const,
+        width: 40,
+        height: 20,
+      })),
+    )
 
-    const { replaced } = await store.importInvoice(backup.invoice, backup.images)
+    const imported = await store.importInvoices([first, second], images)
+    if (!imported) throw new Error('Not imported')
     expect(store.invoice.number).toBe('INV-0099')
+    await settle(store)
+    expect(await invoiceRepository.list()).toHaveLength(3)
 
-    await store.undoNewInvoice(replaced)
+    await store.undoNewInvoice(imported.replaced)
     await settle(store)
     expect(store.invoice.id).toBe(current.id)
     expect(await invoiceRepository.list()).toEqual([current.id])
@@ -125,35 +134,25 @@ describe('backup', () => {
       [current.from.logoAssetId, current.signature?.assetId].sort(),
     )
   })
-
-  it('deletes the replaced invoice and its images once the undo offer ends', async () => {
-    const current = fullInvoice()
-    await putInvoiceWithImages(current)
-    const { store } = await openStore()
-    const backup = readBackup(JSON.stringify(await store.backupFile()))
-    const { replaced } = await store.importInvoice(backup.invoice, backup.images)
-
-    await store.discardPreviousInvoice(replaced)
-    await settle(store)
-    expect(await invoiceRepository.list()).toEqual([store.invoice.id])
-    expect(await storedAssetIds()).toEqual(
-      [store.invoice.from.logoAssetId, store.invoice.signature?.assetId].sort(),
-    )
-  })
 })
 
 describe('load example', () => {
-  it('fills the sheet with the sample, keeping the number, and can be undone', async () => {
+  it('starts a new invoice with the sample, keeping the open one, and can be undone', async () => {
     const current = { ...fullInvoice(), number: 'INV-0042' }
     await putInvoiceWithImages(current)
     const { store } = await openStore()
 
-    const replaced = store.loadExample()
-    expect(store.invoice.number).toBe('INV-0042')
+    const replaced = await store.loadExample('INV-0043')
+    if (!replaced) throw new Error('Not loaded')
+    expect(store.invoice.number).toBe('INV-0043')
     expect(store.invoice.from.name).toBe('Coral Lane Design Studio')
     expect(store.totals.status).toBe('partiallyPaid')
+    await settle(store)
+    expect(await invoiceRepository.list()).toHaveLength(2)
 
     await store.undoNewInvoice(replaced)
+    await settle(store)
     expect(store.invoice).toEqual(current)
+    expect(await invoiceRepository.list()).toEqual([current.id])
   })
 })

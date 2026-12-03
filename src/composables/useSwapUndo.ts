@@ -1,4 +1,5 @@
 import type { ImageSaveResult } from '@/domain/images'
+import { useInvoicesStore } from '@/stores/invoices'
 import { useInvoiceStore, type ReplacedInvoice } from '@/stores/invoice'
 import { NEW_INVOICE_UNDO_MS, useUiStore } from '@/stores/ui'
 
@@ -11,17 +12,19 @@ const IMAGE_PROBLEMS: Record<Exclude<ImageSaveResult, 'ok'>, string> = {
 }
 
 /**
- * The undo for anything that puts a whole invoice in place of this one: New, Import
- * backup and Load example (PLAN.md §4.8, §4.10). It stays on offer for longer, puts the
- * previous invoice back with its images, and says so if the images could not be stored
- * again. Once it is gone, the previous invoice is deleted from storage.
+ * The undo for anything that opens another invoice in place of this one: New, Duplicate,
+ * Import backup and Load example (PLAN.md §4.8, §4.10, §4.14). The open invoice was saved
+ * first and stays in the list; the undo stays on offer for longer, puts it back with its
+ * images, and deletes what was started.
  */
 export function useSwapUndo() {
   const store = useInvoiceStore()
+  const invoices = useInvoicesStore()
   const ui = useUiStore()
 
   async function undo(replaced: ReplacedInvoice): Promise<void> {
     const result = await store.undoNewInvoice(replaced)
+    void invoices.load()
     if (result !== 'ok') {
       ui.backupDialog = {
         kind: 'problem',
@@ -33,15 +36,25 @@ export function useSwapUndo() {
 
   /** `alsoUndo` takes back anything else the swap changed, such as clients a backup added. */
   function offerSwapUndo(message: string, replaced: ReplacedInvoice, alsoUndo?: () => void): void {
-    const undoAll = () => {
-      alsoUndo?.()
-      void undo(replaced)
-    }
-    ui.offerUndo(message, undoAll, {
-      durationMs: NEW_INVOICE_UNDO_MS,
-      onExpire: () => void store.discardPreviousInvoice(replaced),
-    })
+    void invoices.load()
+    ui.offerUndo(
+      message,
+      () => {
+        alsoUndo?.()
+        void undo(replaced)
+      },
+      { durationMs: NEW_INVOICE_UNDO_MS },
+    )
   }
 
-  return { offerSwapUndo }
+  /** The open invoice could not be saved, so nothing took its place. */
+  function showNotSaved(what: string): void {
+    ui.backupDialog = {
+      kind: 'problem',
+      title: 'Invoice not saved',
+      message: `The open invoice couldn’t be saved, so ${what}. Free up some space on this device, then try again.`,
+    }
+  }
+
+  return { offerSwapUndo, showNotSaved }
 }

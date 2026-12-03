@@ -20,3 +20,27 @@ export function nextInvoiceNumber(current: string): string {
   const next = (BigInt(digits) + 1n).toString()
   return prefix + next.padStart(digits.length, '0')
 }
+
+/** Numbers as they are compared for reuse: trimmed, ignoring case. */
+function numberKey(number: string): string {
+  return number.trim().toLocaleLowerCase('en')
+}
+
+/**
+ * The number for another invoice (PLAN.md §4.8, §4.14): the one after the newest invoice's,
+ * advanced again past any number already in use, so a number is never given twice even
+ * when an older invoice is open. Newest is by when the invoice was made.
+ */
+export function nextFreeNumber(invoices: readonly { number: string; createdAt: string }[]): string {
+  const newest = invoices.reduce<{ number: string; createdAt: string } | null>(
+    (best, invoice) => (best === null || invoice.createdAt > best.createdAt ? invoice : best),
+    null,
+  )
+  const taken = new Set(invoices.map((invoice) => numberKey(invoice.number)))
+  let candidate = nextInvoiceNumber(newest?.number ?? '')
+  // Bounded, though it could only run long with thousands of numbers in a row taken.
+  for (let tries = 0; taken.has(numberKey(candidate)) && tries < 100_000; tries++) {
+    candidate = nextInvoiceNumber(candidate)
+  }
+  return candidate
+}

@@ -1,9 +1,10 @@
 import { backupFileName } from '@/domain/fileName'
-import { MAX_BACKUP_BYTES, parseBackup, withNewIds, type BackupProblem } from '@/domain/backup'
+import { MAX_BACKUP_BYTES, parseBackup, type BackupProblem } from '@/domain/backup'
 import { todayIso } from '@/domain/dates'
-import { dropMissingImages } from '@/domain/images'
+import { dropMissingImages, referencedAssetIds } from '@/domain/images'
 import type { HeldImage } from '@/stores/assets'
 import { useClientsStore } from '@/stores/clients'
+import { useInvoicesStore } from '@/stores/invoices'
 import { useInvoiceStore } from '@/stores/invoice'
 import { useSavedItemsStore } from '@/stores/savedItems'
 import { useUiStore, type BackupDialog } from '@/stores/ui'
@@ -45,30 +46,35 @@ function pickFile(accept: string): Promise<File | null> {
 }
 
 /**
- * Backup and example data (PLAN.md §4.10): Download backup saves the invoice, its
- * images and the saved clients and items as one .json file. Import backup checks a file
- * as strictly as stored data, then asks before it replaces the invoice; Load example
- * does not ask. Both can be undone
- * like New, and the replaced invoice is deleted once the undo is no longer on offer.
+ * Backup and example data (PLAN.md §4.10, §4.14): Download backup saves every invoice,
+ * their images and the saved clients and items as one .json file. Import backup checks a
+ * file as strictly as stored data, then asks before adding the invoices that are not here
+ * yet (matched by id; nothing here is changed or removed) and opening the first of them.
+ * Load example opens a sample as a new invoice without asking. Both are undone like New.
  */
 export function useBackup() {
   const store = useInvoiceStore()
+  const invoices = useInvoicesStore()
   const clients = useClientsStore()
   const items = useSavedItemsStore()
   const ui = useUiStore()
-  const { offerSwapUndo } = useSwapUndo()
+  const { offerSwapUndo, showNotSaved } = useSwapUndo()
 
   async function downloadBackup(): Promise<void> {
     try {
-      await Promise.all([clients.load(), items.load()])
-      const file = await store.backupFile({ clients: clients.clients, items: items.items })
+      await Promise.all([invoices.load(), clients.load(), items.load()])
+      const file = await store.backupFile({
+        invoices: invoices.others,
+        clients: clients.clients,
+        items: items.items,
+      })
       const blob = new Blob([JSON.stringify(file)], { type: 'application/json' })
       downloadFile(blob, backupFileName(store.invoice, todayIso()))
     } catch (error) {
       console.error('Making the backup failed', error)
       ui.backupDialog = problem(
         'Backup not saved',
-        'The backup couldn’t be made. Try again; your invoice is still saved in this browser.',
+        'The backup couldn’t be made. Try again; your invoices are still saved in this browser.',
       )
     }
   }
@@ -93,20 +99,26 @@ export function useBackup() {
       return
     }
 
+    // Only the invoices not here yet are imported, so nothing here is written over.
+    await invoices.load()
+    const added = parsed.invoices.filter((invoice) => !invoices.has(invoice.id))
+    const used = new Set(added.flatMap(referencedAssetIds))
+
     // Each image is checked and sized again, exactly as a picked logo is.
     const images: HeldImage[] = []
     const unusable = new Set<string>()
     for (const image of parsed.images) {
+      if (!used.has(image.id)) continue
       const prepared = await prepareImage(new Blob([image.bytes as BlobPart], { type: image.mime }))
       if (prepared.ok) images.push({ id: image.id, ...prepared.image })
       else unusable.add(image.id)
     }
-    dropMissingImages(parsed.invoice, unusable)
-    const renamed = withNewIds(parsed.invoice, images)
+    for (const invoice of added) dropMissingImages(invoice, unusable)
     ui.backupDialog = {
       kind: 'confirm',
-      invoice: renamed.invoice,
-      images: renamed.images,
+      invoices: added,
+      inFile: parsed.invoices.length,
+      images,
       skippedImages: parsed.skippedImages + unusable.size,
       clients: parsed.clients,
       items: parsed.items,
@@ -122,28 +134,47 @@ export function useBackup() {
     const pending = ui.backupDialog
     if (pending?.kind !== 'confirm') return
     ui.backupDialog = null
-    const { replaced, result } = await store.importInvoice(pending.invoice, pending.images)
+    const imported =
+      pending.invoices.length > 0
+        ? await store.importInvoices(pending.invoices, pending.images)
+        : null
+    if (pending.invoices.length > 0 && !imported) {
+      showNotSaved('the backup wasn’t imported')
+      return
+    }
     // Only clients and items not saved yet are added, so the undo takes exactly those away.
     const [addedClients, addedItems] = await Promise.all([
       clients.addFromBackup(pending.clients),
       items.addFromBackup(pending.items),
     ])
-    offerSwapUndo('Backup imported', replaced, () => {
+    const undoLists = () => {
       void clients.removeMany(addedClients)
       void items.removeMany(addedItems)
-    })
-    if (result !== 'ok') {
+    }
+    const count = pending.invoices.length
+    if (imported) {
+      const added = count === 1 ? '1 invoice added' : `${count} invoices added`
+      offerSwapUndo(`Backup imported: ${added}`, imported.replaced, undoLists)
+    } else if (addedClients.length > 0 || addedItems.length > 0) {
+      ui.offerUndo('Backup imported: saved clients and items added', undoLists)
+    } else {
+      ui.notify('Everything in that backup is already here')
+    }
+    if (imported && imported.result !== 'ok') {
       ui.backupDialog = problem(
-        'Images not saved',
-        result === 'storageFull'
-          ? 'The invoice was imported, but its images couldn’t be saved because this device is low on storage. Free up some space and import it again.'
-          : 'The invoice was imported, but its images couldn’t be saved. Import it again to try once more.',
+        'Not all saved',
+        imported.result === 'storageFull'
+          ? 'The backup was imported, but not all of it could be saved because this device is low on storage. Free up some space and import it again.'
+          : 'The backup was imported, but not all of it could be saved. Import it again to try once more.',
       )
     }
   }
 
-  function loadExample(): void {
-    offerSwapUndo('Example loaded', store.loadExample())
+  async function loadExample(): Promise<void> {
+    await invoices.load()
+    const replaced = await store.loadExample(invoices.nextNumber)
+    if (replaced) offerSwapUndo('Example loaded as a new invoice', replaced)
+    else showNotSaved('the example wasn’t loaded')
   }
 
   return { downloadBackup, chooseBackup, readBackupFile, confirmImport, loadExample }

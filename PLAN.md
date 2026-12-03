@@ -7,7 +7,7 @@
 
 A beautiful, local-first invoice maker. No login, no server. The invoice sheet on screen is the editor and is also exactly what gets exported to PDF.
 
-Revision 24 changes: **saved items** and the **invoice list** are added after v1, as you decided on 2026-12-03. Saved items: an invoice's lines are saved automatically when a PDF is saved or printed; **Add saved item** beside Add line opens a searchable list; the backup includes them (§2, §4.13). The invoice list follows in Phase 13.
+Revision 24 changes: **saved items** and the **invoice list** are added after v1, as you decided on 2026-12-03. Saved items: an invoice's lines are saved automatically when a PDF is saved or printed; **Add saved item** beside Add line opens a searchable list; the backup includes them (§2, §4.13). The invoice list: every invoice is kept; **Invoices** in the top bar opens a list to open, duplicate or delete one (no router: a bottom sheet); the **backup holds every invoice** and an import adds only the ones not here yet (§2, §4.14). Because invoices are now kept, New no longer deletes the previous one, so its **Download a backup first** link is gone; New numbers from the newest invoice and skips numbers in use; Load example opens the sample as a new invoice; and Import backup adds instead of replacing (§4.8, §4.10, §5.3, §5.4).
 
 Revision 23 changes: v1 is released. You confirmed on 2026-12-03 that everything checks out on the live site, on an Android phone (the installed app included) and in desktop Safari, Firefox and Edge, so Phase 10 is done and the acceptance checklist is fully ticked (§7, §8, §10). What remains is seeing the update toast after the next release (§10).
 
@@ -54,7 +54,7 @@ Revision 5 changes: English only (all Dhivehi-related decisions removed). Androi
 ### Goals (v1)
 
 - **Mobile-first.** The client will mostly use an Android phone, so the phone is the main experience and the desktop is the larger version of it.
-- Create and edit **one invoice at a time**, directly on the invoice sheet.
+- Create and edit **one invoice at a time**, directly on the invoice sheet. (After v1, every invoice is kept in a list, §4.14.)
 - **Always restore the last edited invoice** when the app is opened again.
 - **New invoice** clears the old data (with the option to keep the sender's business details).
 - **The seller's logo** with explicit Add / Remove buttons.
@@ -69,8 +69,8 @@ Revision 5 changes: English only (all Dhivehi-related decisions removed). Androi
 ### Non-goals (v1)
 
 - Accounts, sync, sharing links, emailing invoices.
-- An invoice list / history (designed for, not built — see §5.4).
-- Saved client address book, product catalogue.
+- An invoice list / history (designed for, not built — see §5.4; built after v1, §4.14).
+- Saved client address book, product catalogue (built after v1 as saved clients and saved items, §4.12, §4.13).
 - GST-inclusive price entry; more than one GST rate on a single invoice.
 - Receipts, credit notes, debit notes, quotes.
 - Currencies other than MVR and USD.
@@ -98,6 +98,7 @@ Revision 5 changes: English only (all Dhivehi-related decisions removed). Androi
 | Extras in v1 | Accent colour + templates, backup file export/import, signature, dark mode, partial payments, drag-and-drop row reordering, offline / installable app. |
 | Small extras in v1 | Auto-numbering, payment-terms presets, undo on destructive actions, keyboard shortcuts. |
 | Saved clients | Added after v1 (2026-12-03). A client is **saved automatically when a PDF is saved or printed**; **Choose client** beside Bill to opens the list, to fill a client in or remove one; the **backup includes the list** (§4.12). |
+| Invoice list | Added after v1 (2026-12-03). **Every invoice is kept.** **Invoices** in the top bar (phone) and toolbar (computer) opens a list in a bottom sheet, to open, duplicate or delete one; no router or new dependency. The **backup holds every invoice**; importing adds the ones not here yet and never overwrites (§4.14). |
 | Saved items | Added after v1 (2026-12-03). An invoice's lines are **saved automatically when a PDF is saved or printed**; **Add saved item** beside Add line opens a list with a search box, to add one as a line or remove one; the **backup includes the list** (§4.13). |
 
 ### My defaults — say the word if you want any changed
@@ -348,13 +349,13 @@ Common to both:
 
 Choosing **New** opens a confirm dialog:
 
-- Explains that the current invoice will be cleared.
+- Says the number the new invoice gets, what starts empty, and that the open invoice stays in Invoices (§4.14).
 - Checkbox **Keep my business details** (ticked by default): seller name, address, TIN, contact, seller logo, signature, currency, GST and service-charge settings, payment details, terms, template, accent colour, page size.
 - Checkbox **Keep client details** (unticked by default), for another invoice to the same client: the buyer's name, address, TIN and contact.
-- Link **Download a backup first**, which saves the current invoice's backup file.
-- On confirm: line items, payments, notes, reference and charges are always cleared, and so are the buyer details unless Keep client details is ticked; the invoice date becomes today; the invoice number advances (`INV-0007` → `INV-0008`).
+- On confirm: the open invoice is saved and kept; the new one starts with line items, payments, notes, reference and charges empty, and the buyer details too unless Keep client details is ticked; the invoice date is today; the invoice number advances (`INV-0007` → `INV-0008`). If the open invoice cannot be saved (the device is full), nothing is started and a dialog says so.
+- **The number** follows the newest invoice (by when it was made), not the open one, and skips any number already in use, so opening an old invoice and choosing New never repeats a number.
 - With both boxes unticked, everything is cleared back to a blank invoice. The invoice number still advances, so numbers are not reused by accident. The two boxes are independent: the client can be kept without the business details.
-- An **Undo** toast is available for about 10 seconds and restores the previous invoice in full. If its logo or signature cannot be stored again (the device is out of space), a dialog says so and what to do, rather than letting them go missing at the next visit. Import backup and Load example share this undo.
+- An **Undo** toast is available for about 10 seconds: it opens the previous invoice again, in full, and deletes the new one. If its logo or signature cannot be stored again (the device is out of space), a dialog says so and what to do, rather than letting them go missing at the next visit. Duplicate, Import backup and Load example share this undo.
 - Anything not in the list above starts as on a blank invoice even when the box is ticked: payment terms go back to Due on receipt (confirmed: they are not carried over), and the exchange rate, discount and title are reset (the title follows the kept GST setting).
 - New sits in the toolbar on a computer and in the top-bar menu (⋯) on a phone. The dialog shows the number the new invoice will get.
 
@@ -377,13 +378,13 @@ Choosing **New** opens a confirm dialog:
 - **Accent colour:** eight preset swatches, each readable as text on white (WCAG AA), plus the browser's own colour picker. A colour too light to read on white paper gets a quiet warning. Text on accent backgrounds switches between white and near-black for contrast.
 - **Dark mode:** follows the system by default; Light or Dark can be chosen and is kept in localStorage. Following the system needs no script, so the page never flashes the wrong colours while loading. Applies to the app only; the sheet, its controls and the PDF are always white.
 - **Signature:** at the foot of the sheet, right-aligned in a wide sheet. **Add signature** offers **Draw signature** (finger, pen or mouse, in a dialog) or **Choose an image**; it reads **Replace signature** once there is one, and **Remove** is undoable, bringing back the signer's name too. A drawn signature is cropped to the ink on a transparent background and goes through the same checks as a logo. Optional signer name under the line. Choosing an image is the way to add one from the keyboard.
-- **Backup:** *Download backup* saves a single `.json` file containing the invoice and its images, named `Invoicer backup INV-0007 2026-12-03.json`. *Import backup* checks the file (§5.3), then asks before replacing the current invoice, naming the invoice in the file and offering to download a backup of the open one first. The import can be undone like New. A file that cannot be used gets a plain message saying why and what to do.
+- **Backup:** *Download backup* saves a single `.json` file containing every invoice and their images, and the saved clients and items, named after the open invoice: `Invoicer backup INV-0007 2026-12-03.json`. *Import backup* checks the file (§5.3), then asks first, saying how many of its invoices are not here yet and which one opens. Only those are added, matched by id, so nothing here is changed or removed and importing the same file twice adds nothing. The import can be undone like New, which deletes what it added. A file that cannot be used gets a plain message saying why and what to do.
 - **Auto-numbering:** the trailing number of the invoice number increments on New.
 - **Payment terms:** Due on receipt, Net 7, Net 15, Net 30, Custom. Picking one sets the due date; editing the due date switches to Custom.
 - **Undo:** deleting a line or payment, removing a logo or signature, Mark as unpaid, and New all offer undo.
 - **Keyboard shortcuts** (computer): Ctrl/Cmd+P export (through Export PDF, so the one-time hint still shows), Ctrl/Cmd+Enter add a line (below the current one, or at the end), Alt+↑/↓ move line, Ctrl/Cmd+Shift+Backspace delete line. Ctrl/Cmd+Backspace keeps its usual meaning in a field (delete a word, or to the start of the line on a Mac). The current line is the one with a field in focus. They are listed under **Keyboard shortcuts** in the computer's menu, written as a Mac writes them (⌘ ⌥ ⇧ ⌫) on a Mac.
 - **Overdue hint:** if the due date has passed and money is still owed, a quiet "Overdue" chip appears (never printed).
-- **Load example:** fills the sheet with a sample tax invoice so a first-time visitor sees a finished result immediately: made-up names, `example.com` addresses and placeholder TIN and account numbers, partly paid, keeping the invoice's number. It does not ask first; it can be undone like New.
+- **Load example:** opens a sample tax invoice as a new invoice, so a first-time visitor sees a finished result immediately: made-up names, `example.com` addresses and placeholder TIN and account numbers, partly paid, under the next number. The open invoice is kept. It does not ask first; it can be undone like New, which deletes the sample.
 
 ### 4.11 Things that were not in the brief but matter
 
@@ -421,6 +422,21 @@ Added after v1, for people who sell the same things again and again (the same bo
 - **Removing** works as for clients: the bin, with Undo in the item's place until the list closes. A removed item comes back the next time a PDF is saved with it.
 - **Backup** includes the list, imported the same way as clients: only items not saved yet are added, and the import's Undo takes them away again.
 - At most 500 items are kept; beyond that, new ones are not added, but saved ones still update. The list is stored and kept up to date across tabs as clients are.
+
+### 4.14 Invoice list
+
+Added after v1, so past invoices can be looked back at without keeping backups.
+
+- **Every invoice is kept** in the browser. New, Duplicate, Load example and Import save the open invoice first and open another beside it; nothing is deleted except from the list.
+- **Invoices** sits in the top bar on a phone (a folder icon beside Settings) and in the toolbar on a computer. It opens a bottom sheet listing every invoice, newest first (by invoice date, then by when it was made). Each row shows the number, the date and client, the total with its currency, and **Paid**, **Overdue** or **Part paid** where that applies. The open invoice is marked **Open**. A **New invoice** button at the top opens the New dialog.
+- **Tapping an invoice** opens it and closes the list. The open invoice is saved first; if it cannot be saved, it stays open and a dialog says so. The invoice opened last is the one the app opens to (§5.3).
+- **Each row's menu (⋯)** has **Duplicate** and **Delete**.
+  - *Duplicate* opens a copy under the next number, dated today, its due date following its payment terms. It keeps everything (client, lines, notes, settings, logo and signature) except the payments, so the copy starts unpaid. Undo deletes the copy and opens the invoice that was open.
+  - *Delete* removes the invoice, with **Undo** in its place until the list closes, as for saved clients (toasts sit under an open sheet). Deleting the open invoice opens the newest one left, or, when it was the last, a blank invoice under the next number that keeps the business details. The undo puts the invoice back, with its images, and opens it again if it was open.
+- **A search box** appears once there are seven or more invoices, matching the number or the client.
+- An invoice another version of the app saved, which this one cannot read, is never shown, changed or deleted; the list says how many there are.
+- When the browser is not saving at all (§4.11), the list holds only the open invoice and says why.
+- Another tab follows an invoice opened here, as it follows New (§4.11).
 
 ---
 
@@ -529,7 +545,7 @@ localStorage: `invoicer:theme` only.
 
 Behaviour:
 
-- **Startup:** read `currentInvoiceId` → load → migrate if needed → validate → show. If nothing is stored, start a blank invoice; it is stored with the first change, not before. The sheet renders only after this completes, behind a brief skeleton, so there is never a flash of empty fields.
+- **Startup:** read `currentInvoiceId` (the invoice last opened or saved) → load → migrate if needed → validate → show. If nothing is stored, start a blank invoice; it is stored with the first change, not before. The sheet renders only after this completes, behind a brief skeleton, so there is never a flash of empty fields.
 - **A stored invoice that cannot be read** is never deleted or overwritten, and the app says so in plain words:
   - *Damaged* (fails validation): it stays where it is, a blank invoice is started under a new id, and saving carries on with that one.
   - *From a newer version of the app*: it stays untouched and nothing is saved until the page is reloaded, so an older copy of the app cannot damage it.
@@ -539,14 +555,15 @@ Behaviour:
 - **Other tabs** (§4.11): after each save a tab says so on a `BroadcastChannel` (`storage/tabSync.ts`), naming the invoice, never sending it. A tab that hears it is out of date until it reads the stored invoice again, with its images; if that is its own copy, nothing changes. A stored invoice from a newer version stops the tab saving, as at startup. Where `BroadcastChannel` is missing, tabs are not told.
 - **Persistent storage** is requested after the first successful save, not on load, because Firefox may ask the person.
 - **Images:** stored as Blobs, shown through object URLs that are released when no longer used. They load with the invoice, before the sheet shows. Replacing or removing an image deletes the old Blob once the invoice without it has been saved; an undo keeps the removed image in memory and stores it again. When the app opens, images left behind by a visit that closed before saving are deleted too. Nothing is deleted while any stored invoice cannot be read, because its images cannot be told apart from unused ones. An invoice that refers to a missing or damaged image stops referring to it. When storage cannot be used, images are kept in memory like the rest of the invoice.
-- **New invoice:** the new invoice gets a new id. The previous record and its unused images are deleted once the undo window closes (the toast has timed out, been swiped away or replaced by another undo), and only after the new invoice has been saved, so the app always has a current invoice to open. Until then the previous invoice and its images are also kept in memory, so the undo works even if another tab cleared them. Undo deletes the invoice New started and any image only it used. If the page closes while the undo is on offer, the next visit deletes the previous record: at startup, readable invoices other than the current one are deleted. A record that cannot be read is never deleted.
+- **Every invoice is kept** (§4.14). New, Duplicate, Load example and Import first save the open invoice; if that fails, nothing replaces it. The new invoice gets a new id. The previous invoice and its images are also kept in memory while the undo is on offer, so it works even if another tab deleted them. Undo deletes what was started (all of an import's invoices) and any image only those used. Opening an invoice from the list writes `currentInvoiceId` and tells the other tabs. Deleting from the list deletes the record at once (never the current one: the invoice that takes its place is made current first) and keeps it and its images in memory for the undo; images nothing uses any more go with the next sweep. A record that cannot be read is never deleted.
+- **The invoice list** reads every record, migrated and validated, each time it opens or invoices are added or deleted (`readAllInvoices`), and counts those it cannot read. The open invoice is always shown from memory, with changes not saved yet.
 - **Saved clients and saved items** are each one validated list in `meta` (`savedClients`, `savedItems`), not stores of their own, so adding them needed no database upgrade. A list that fails validation is read as empty and left as it is until the next change. The rules they share (matching by name, sorting, the limit, restoring, adding from a backup) are in `domain/savedList.ts`, and the storage queue in `stores/savedList.ts`.
 - **Schema changes:** every stored record carries `schemaVersion`. Each change adds a migration step (`domain/migrations.ts`) and a test with a fixture of the old shape. `domain/fixtures/invoice-v1.ts` is a frozen version-1 record and is never edited.
-- **Backup file:** `{ app: 'invoicer', schemaVersion, invoice, assets: [{ id, mime, dataUrl }], clients, items }`, validated on import and run through the same migrations. `clients` and `items` (the saved clients and items, §4.12, §4.13) came after v1 and are optional when read, so an older backup imports with none; an older copy of the app ignores them. Only the images the invoice uses are included. On import, each image's type is read from its bytes and it is checked and sized again like a picked logo; an image that is missing or unusable is left off and the confirmation says so. The invoice and its images get new ids, so an import never collides with what is stored, even when the same file is imported twice. A file over 30 MB, from a newer version of the app, or damaged is refused. The replaced invoice is kept for undo and deleted like New's (above).
+- **Backup file:** `{ app: 'invoicer', schemaVersion, invoice, invoices, assets: [{ id, mime, dataUrl }], clients, items }`, validated on import and run through the same migrations. `invoice` is the open one and `invoices` the others, so an older copy of the app, which reads only `invoice`, still imports the open one. `invoices`, `clients` and `items` came after v1 and are optional when read, so an older backup imports with none. Every image the invoices use is included once (they share the logo and signature). On import, each image's type is read from its bytes and it is checked and sized again like a picked logo; an image that is missing or unusable is left off and the confirmation says so. Invoices keep their ids: one whose id is stored already, readable or not, is skipped, so an import never writes over anything and the same file imported twice adds nothing. Any damaged invoice, or two with the same id, refuses the whole file, as does a file over 30 MB or from a newer version of the app.
 
-### 5.4 Ready for multiple invoices later
+### 5.4 Multiple invoices
 
-Invoices are already stored by id behind an `InvoiceRepository` (`get`, `put`, `delete`, `list`). v1 keeps exactly one record and points `currentInvoiceId` at it. Adding a list later means: stop deleting on New and at startup (§5.3), add a list screen and a router. No data migration.
+Invoices are stored by id behind an `InvoiceRepository` (`get`, `put`, `delete`, `list`). v1 kept exactly one record; the invoice list (§4.14) stopped the deleting on New and at startup and added the list as a bottom sheet (`stores/invoices.ts`, `InvoicesSheet`), so no router was needed. The stored shape did not change, so there was no data migration.
 
 ### 5.5 Pages, PDF file and print
 
@@ -612,22 +629,22 @@ src/
   domain/         invoice.ts  money.ts  currency.ts  gst.ts  totals.ts  payments.ts
                   numbering.ts  dates.ts  defaults.ts  checklist.ts  lines.ts  summary.ts  page.ts
                   images.ts  pagination.ts  fileName.ts  color.ts  templates.ts  backup.ts
-                  savedList.ts  clients.ts  savedItems.ts
+                  savedList.ts  clients.ts  savedItems.ts  invoiceList.ts
                   schema.ts  migrations.ts  example.ts  ids.ts  test-fixtures.ts
                   fixtures/       frozen records of each stored schema version
   storage/        db.ts  meta.ts  invoiceRepository.ts  assetRepository.ts  prefs.ts  tabSync.ts
-  stores/         invoice.ts  assets.ts  savedList.ts  clients.ts  savedItems.ts
+  stores/         invoice.ts  invoices.ts  assets.ts  savedList.ts  clients.ts  savedItems.ts
                   ui.ts    (ui: panels, Edit / Preview, dialogs and the undo toast)
   composables/    useAutosave.ts  usePagination.ts  usePdfFile.ts  useShare.ts  usePrint.ts
                   useTheme.ts  useShortcuts.ts  useSortableRows.ts  useAppUpdate.ts
                   useMediaQuery.ts  useNumericText.ts  useSoftKeyboard.ts  usePageStyle.ts
                   useImageFile.ts  useSheetMode.ts  useExport.ts  useSheetColors.ts
                   useJumpToField.ts  useBackup.ts  useTabSync.ts  useSwapUndo.ts
-                  useRememberInvoice.ts
+                  useRememberInvoice.ts  useInvoiceList.ts
   components/
     app/          AppBar  BottomActionBar  SettingsPanel  GstChecklist  NewInvoiceDialog
                   ExportSheet  PrintDialogs  SaveIndicator  PaidButton  OverflowMenu  UpdateToast  UndoToast
-                  ThemeMenu  ThemeRadioItems  BackupDialogs  SignaturePad  ShortcutsDialog
+                  ThemeMenu  ThemeRadioItems  BackupDialogs  SignaturePad  ShortcutsDialog  InvoicesSheet
                   settings/   CurrencySettings  GstSettings  DiscountSettings  ServiceChargeSettings
                               ExtraChargesSettings  AppearanceSettings
     paper/        InvoicePaper  PagedInvoice  PageMeasure  PagePreview  PartyBlock  ClientPicker  ItemPicker  SavedListSheet  LogoSlot  InvoiceMeta  ItemsTable  ItemRow
@@ -684,6 +701,7 @@ After v1:
 | --- | --- | --- | --- |
 | 11 | Saved clients | §4.12: clients saved on export, Choose client, remove with undo, the list in the backup | Choosing, replacing (with undo), removing (with undo) and the backup round trip work at phone and desktop size, and the list survives a reload (*done 2026-12-03*: checked by test in Chrome at phone and desktop size, and by hand on an Android phone) |
 | 12 | Saved items | §4.13: lines saved on export, Add saved item with search, remove with undo, the list in the backup | Adding to an empty and a filled invoice, searching, removing (with undo) and the backup round trip work at phone and desktop size, and the list survives a reload (*built 2026-12-03*: checked by test in Chrome at phone and desktop size; waiting for the check on an Android phone) |
+| 13 | Invoice list | §4.14: every invoice kept, Invoices list to open, duplicate and delete (with undo), numbering past the newest, every invoice in the backup | Opening, duplicating, deleting (with undo, the open one included), New from an older invoice and the backup round trip work at phone and desktop size, and the invoice opened last is restored on reload (*built 2026-12-03*: checked by test in Chrome at phone and desktop size, and by the axe scan; waiting for the check on an Android phone) |
 
 **Two things to prove first in Phase 5, before building the rest of it:**
 
@@ -723,7 +741,6 @@ After v1:
 
 - iPhone: testing and any fixes it needs.
 - Selectable, searchable text in the PDF saved from a phone (means drawing each template a second time with a PDF library).
-- Invoice list and history; duplicate an invoice.
 - GST-inclusive price entry; several GST rates on one invoice.
 - Receipts, credit notes and debit notes.
 - More currencies.
@@ -738,6 +755,7 @@ None. Everything raised so far has been answered.
 What is needed from you, and when:
 
 - **Saved items (Phase 12), on an Android phone, once released:** save a PDF, start a new invoice, add a line with Add saved item, and remove one with Undo.
+- **Invoice list (Phase 13), on an Android phone, once released:** open Invoices, open an older invoice, duplicate one, delete one with Undo, and check that the invoice opened last is the one the app opens to. Download a backup and check it opens all invoices back after an import.
 
 - *Done:* the Save PDF trial (§7), the Phase 5, Phase 8 and Phase 9 phone checks, the Cloudflare DNS record and the domain verification (§5.6), and the Phase 10 release: the custom domain with HTTPS, the check on an Android phone from the installed app, and desktop Safari, Firefox and Edge (2026-12-03).
 - *Done 2026-12-03, from the first release after v1:* the open app showed **Update now**, and updating kept the invoice; the signature moving to a new page with the part above it (§5.5) was **checked by hand on an Android phone**.

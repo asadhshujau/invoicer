@@ -6,7 +6,6 @@ import {
   dataUrlBytes,
   MAX_BACKUP_BYTES,
   parseBackup,
-  withNewIds,
   type ImageBytes,
 } from './backup'
 import { backupFileName } from './fileName'
@@ -46,11 +45,43 @@ describe('backup files', () => {
   it('round-trips an invoice with its images', () => {
     const { invoice, images } = withImages()
     const file = buildBackup(invoice, images)
-    expect(file).toMatchObject({ app: 'invoicer', schemaVersion: 1 })
+    expect(file).toMatchObject({ app: 'invoicer', schemaVersion: 1, invoices: [] })
     expect(file.assets).toHaveLength(2)
 
     const read = roundTrip(file)
-    expect(read).toEqual({ ok: true, invoice, images, skippedImages: 0, clients: [], items: [] })
+    expect(read).toEqual({
+      ok: true,
+      invoices: [invoice],
+      images,
+      skippedImages: 0,
+      clients: [],
+      items: [],
+    })
+  })
+
+  it('carries the other invoices, the open one first, with each shared image once', () => {
+    const { invoice, images } = withImages()
+    const other = { ...fullInvoice(), id: 'other', number: 'INV-0006', from: invoice.from }
+    const file = buildBackup(invoice, images, { invoices: [other, invoice] })
+    // The open invoice is not repeated among the others.
+    expect(file.invoice.id).toBe(invoice.id)
+    expect(file.invoices.map((each) => each.id)).toEqual(['other'])
+    expect(file.assets).toHaveLength(2)
+
+    const read = roundTrip(file)
+    expect(read.ok && read.invoices.map((each) => each.id)).toEqual([invoice.id, 'other'])
+    expect(read.ok && read.images).toHaveLength(2)
+  })
+
+  it('refuses a backup in which any invoice is damaged, or two share an id', () => {
+    const { invoice, images } = withImages()
+    const damaged = {
+      ...buildBackup(invoice, images),
+      invoices: [{ ...invoice, id: 'x', items: [] }],
+    }
+    expect(roundTrip(damaged)).toEqual({ ok: false, problem: 'damaged' })
+    const twice = { ...buildBackup(invoice, images), invoices: [invoice] }
+    expect(roundTrip(twice)).toEqual({ ok: false, problem: 'damaged' })
   })
 
   it('leaves out images the invoice does not use', () => {
@@ -148,8 +179,8 @@ describe('backup files', () => {
     ]
     const read = roundTrip(file)
     expect(read.ok && read.skippedImages).toBe(2)
-    expect(read.ok && read.invoice.from.logoAssetId).toBeNull()
-    expect(read.ok && read.invoice.signature).toBeNull()
+    expect(read.ok && read.invoices[0]?.from.logoAssetId).toBeNull()
+    expect(read.ok && read.invoices[0]?.signature).toBeNull()
   })
 
   it('takes the image type from the bytes', () => {
@@ -177,19 +208,6 @@ describe('backup files', () => {
       ok: false,
       problem: 'tooLarge',
     })
-  })
-})
-
-describe('withNewIds', () => {
-  it('gives the invoice and its images new ids, keeping them linked', () => {
-    const { invoice, images } = withImages()
-    const renamed = withNewIds(invoice, images)
-    expect(renamed.invoice.id).not.toBe(invoice.id)
-    const [logo, signature] = renamed.images
-    expect(renamed.invoice.from.logoAssetId).toBe(logo?.id)
-    expect(renamed.invoice.signature?.assetId).toBe(signature?.id)
-    expect(logo?.id).not.toBe(images[0]?.id)
-    expect(renamed.invoice.items).toEqual(invoice.items)
   })
 })
 

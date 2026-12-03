@@ -4,6 +4,7 @@ import AppBar from '@/components/app/AppBar.vue'
 import BackupDialogs from '@/components/app/BackupDialogs.vue'
 import BottomActionBar from '@/components/app/BottomActionBar.vue'
 import ExportSheet from '@/components/app/ExportSheet.vue'
+import InvoicesSheet from '@/components/app/InvoicesSheet.vue'
 import NewInvoiceDialog from '@/components/app/NewInvoiceDialog.vue'
 import PrintDialogs from '@/components/app/PrintDialogs.vue'
 import SettingsPanel from '@/components/app/SettingsPanel.vue'
@@ -136,6 +137,7 @@ watch(isDesktop, (desktop) => {
     <PrintDialogs />
     <BackupDialogs v-if="store.ready" />
     <NewInvoiceDialog v-if="store.ready" />
+    <InvoicesSheet v-if="store.ready" />
     <ShortcutsDialog />
     <PageMeasure v-if="store.ready" />
     <!-- What changed when nothing visible says so, for screen readers (ui.announce). -->

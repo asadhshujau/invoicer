@@ -5,8 +5,8 @@ import { connect } from './db'
 import { getMeta } from './meta'
 
 /**
- * Invoices by id (PLAN.md §5.4). v1 keeps one record and points `currentInvoiceId` at
- * it; a list of invoices later needs no change here.
+ * Invoices by id (PLAN.md §5.3, §4.14). Every invoice is kept; `currentInvoiceId` points
+ * at the one that is open, which the app opens to.
  *
  * Reads are migrated and validated before they leave this module. Writes are validated
  * too, so nothing is stored that could not be read back.
@@ -100,10 +100,9 @@ export async function saveCurrentInvoice(invoice: Invoice): Promise<void> {
 }
 
 /**
- * Deletes an invoice unless it is the current one, which the app opens to. Used after
- * New (PLAN.md §5.3): the replaced invoice goes once its undo window has closed and the
- * new one has been saved; after an undo, the invoice New started goes. Returns whether
- * it was deleted.
+ * Deletes an invoice unless it is the current one, which the app opens to: one deleted
+ * from the list (PLAN.md §4.14), or, after an undo, the invoice New started. Returns
+ * whether it was deleted.
  */
 export async function deleteUnlessCurrent(id: string): Promise<boolean> {
   const db = await connect()
@@ -117,27 +116,32 @@ export async function deleteUnlessCurrent(id: string): Promise<boolean> {
   return true
 }
 
-/**
- * Deletes readable invoices other than the current one: a previous invoice whose page
- * closed before New's undo window did. v1 keeps one record (PLAN.md §5.4). A record
- * that cannot be read, damaged or from a newer version, is never deleted, and nothing
- * is deleted while there is no current invoice to keep. Returns how many were deleted.
- */
-export async function deleteStrayInvoices(): Promise<number> {
+/** Makes a stored invoice the one the app opens to (it was opened from the list). */
+export async function setCurrentInvoice(id: string): Promise<void> {
   const db = await connect()
-  const tx = db.transaction(['invoices', 'meta'], 'readwrite')
-  const [current, records] = await Promise.all([
-    tx.objectStore('meta').get('currentInvoiceId'),
-    tx.objectStore('invoices').getAll(),
-  ])
-  if (typeof current !== 'string') {
-    await tx.done
-    return 0
-  }
-  const stray = records.flatMap((record) => {
+  await db.put('meta', id, 'currentInvoiceId')
+}
+
+/**
+ * Every stored invoice that can be read, migrated and validated, for the invoice list.
+ * Records that cannot be read (damaged, or from a newer version) are counted, never
+ * changed or deleted.
+ */
+export async function readAllInvoices(): Promise<{
+  invoices: Invoice[]
+  unreadable: number
+  /** The id of every record, readable or not, so an import never writes over one. */
+  ids: string[]
+}> {
+  const db = await connect()
+  const tx = db.transaction('invoices')
+  const [records, ids] = await Promise.all([tx.store.getAll(), tx.store.getAllKeys(), tx.done])
+  const invoices: Invoice[] = []
+  let unreadable = 0
+  for (const record of records) {
     const read = readStoredInvoice(record)
-    return read.ok && read.invoice.id !== current ? [read.invoice.id] : []
-  })
-  await Promise.all([...stray.map((id) => tx.objectStore('invoices').delete(id)), tx.done])
-  return stray.length
+    if (read.ok) invoices.push(read.invoice)
+    else unreadable++
+  }
+  return { invoices, unreadable, ids }
 }

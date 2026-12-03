@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FIRST_INVOICE_NUMBER, nextInvoiceNumber } from './numbering'
+import { FIRST_INVOICE_NUMBER, nextFreeNumber, nextInvoiceNumber } from './numbering'
 
 describe('nextInvoiceNumber', () => {
   it('advances the trailing number and keeps its width', () => {
@@ -35,5 +35,37 @@ describe('nextInvoiceNumber', () => {
   it('starts the sequence from an empty number', () => {
     expect(nextInvoiceNumber('')).toBe(FIRST_INVOICE_NUMBER)
     expect(nextInvoiceNumber('   ')).toBe('INV-0001')
+  })
+})
+
+describe('nextFreeNumber', () => {
+  const made = (number: string, createdAt: string) => ({ number, createdAt })
+
+  it('follows the newest invoice, whichever is open', () => {
+    expect(
+      nextFreeNumber([
+        made('INV-0003', '2026-12-01T09:00:00Z'),
+        made('INV-0008', '2026-12-03T09:00:00Z'),
+        made('INV-0005', '2026-12-02T09:00:00Z'),
+      ]),
+    ).toBe('INV-0009')
+  })
+
+  it('skips numbers already in use, ignoring case and spaces', () => {
+    expect(
+      nextFreeNumber([
+        made('INV-0008', '2026-12-03T09:00:00Z'),
+        made(' inv-0009 ', '2026-11-01T09:00:00Z'),
+        made('INV-0010', '2026-11-02T09:00:00Z'),
+      ]),
+    ).toBe('INV-0011')
+  })
+
+  it('starts the sequence with no invoices, or after an empty number', () => {
+    expect(nextFreeNumber([])).toBe(FIRST_INVOICE_NUMBER)
+    expect(nextFreeNumber([made('', '2026-12-03T09:00:00Z')])).toBe(FIRST_INVOICE_NUMBER)
+    expect(
+      nextFreeNumber([made('', '2026-12-03T09:00:00Z'), made('INV-0001', '2026-12-01T09:00:00Z')]),
+    ).toBe('INV-0002')
   })
 })

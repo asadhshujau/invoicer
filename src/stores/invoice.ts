@@ -1,10 +1,11 @@
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef, toRaw } from 'vue'
-import { buildBackup, type BackupFile, type SavedLists } from '@/domain/backup'
+import { buildBackup, type BackupExtras, type BackupFile } from '@/domain/backup'
 import { clientDetails, type ClientDetails } from '@/domain/clients'
 import { dueDateForTerms, isIsoDate, todayIso } from '@/domain/dates'
 import {
   createBlankInvoice,
+  createDuplicateInvoice,
   createLineItem,
   createNextInvoice,
   type NextInvoiceOptions,
@@ -36,17 +37,17 @@ import type {
 import { LIMITS, withinLimit } from '@/domain/invoice'
 import { newId } from '@/domain/ids'
 import { duplicateLineItem, isBlankLine, lineFitsLimits } from '@/domain/lines'
-import { nextInvoiceNumber } from '@/domain/numbering'
 import { createPayment, hasSettlingPayment, markAsPaid as settle } from '@/domain/payments'
 import { computeTotals } from '@/domain/totals'
 import { itemAsLinePatch, type ItemDetails } from '@/domain/savedItems'
 import { sameInvoice } from '@/domain/schema'
 import { requestPersistentStorage } from '@/storage/db'
 import {
-  deleteStrayInvoices,
   deleteUnlessCurrent,
+  invoiceRepository,
   loadCurrentInvoice,
   saveCurrentInvoice,
+  setCurrentInvoice,
 } from '@/storage/invoiceRepository'
 import { tabChannel } from '@/storage/tabSync'
 import { useAssetsStore, type HeldImage } from './assets'
@@ -124,14 +125,31 @@ export interface RemovedLogo {
 /** The New dialog's checkboxes (PLAN.md §4.8). */
 export type NewInvoiceChoice = Pick<NextInvoiceOptions, 'keepDetails' | 'keepClient'>
 
-/** What startNewInvoice replaced, so undoNewInvoice can put it back in full. */
+/**
+ * What New, Duplicate, Load example or an import replaced, so undoNewInvoice can put it
+ * back in full and delete what they started.
+ */
 export interface ReplacedInvoice {
   invoice: Invoice
   /** Its images, kept in memory in case another tab clears them from storage. */
   images: HeldImage[]
-  /** The id of the invoice New started in its place. */
-  startedId: string
+  /** The invoices started or imported in its place: the one shown first. */
+  startedIds: string[]
 }
+
+/** An invoice deleted from the list (PLAN.md §4.14), kept so the delete can be undone. */
+export interface DeletedInvoice {
+  invoice: Invoice
+  /** Its images, read before it went, in case a sweep clears them meanwhile. */
+  images: HeldImage[]
+  /** It was the open invoice, so another was shown in its place. */
+  wasOpen: boolean
+  /** The blank invoice started in its place, when there was no other to open. */
+  startedId: string | null
+}
+
+/** Why opening, duplicating or starting an invoice did not happen. */
+export type SwitchProblem = 'notSaved' | 'unreadable'
 
 function isQuotaError(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'QuotaExceededError'
@@ -174,8 +192,6 @@ export const useInvoiceStore = defineStore('invoice', () => {
   const canAddExtraCharge = computed(() => invoice.value.extraCharges.length < LIMITS.extraCharges)
   /** Whether Mark as unpaid has a payment of its own to take back. */
   const canMarkUnpaid = computed(() => hasSettlingPayment(invoice.value.payments))
-  /** The number New will give the next invoice. */
-  const nextNumber = computed(() => nextInvoiceNumber(invoice.value.number))
 
   let loading: Promise<void> | null = null
   let inFlight: Promise<void> | null = null
@@ -218,9 +234,9 @@ export const useInvoiceStore = defineStore('invoice', () => {
           stale.value = true
         })
       }
-      // Clears what a page that closed too soon left behind: images whose removal was
-      // not saved, and an invoice New replaced while its undo was still on offer.
-      if (canPersist.value) void sweepImages(restored !== null ? deleteStrayInvoices : undefined)
+      // Clears images a page that closed too soon left behind: removed, or used only by an
+      // invoice deleted while its undo was on offer.
+      if (canPersist.value) void sweepImages()
     })()
     return loading
   }
@@ -832,43 +848,180 @@ export const useInvoiceStore = defineStore('invoice', () => {
     for (const id of before) releaseIfUnused(id)
   }
 
-  /**
-   * New (PLAN.md §4.8): starts the next invoice, keeping the business details, the
-   * client's, both or neither.
-   * The number always advances. The previous invoice and its images are returned for
-   * undoNewInvoice; its stored record stays until discardPreviousInvoice.
-   */
-  function startNewInvoice(choice: NewInvoiceChoice): ReplacedInvoice {
-    return swapIn(createNextInvoice(snapshot(), choice))
-  }
-
   function snapshot(): Invoice {
     return structuredClone(toRaw(invoice.value))
   }
 
   /**
+   * Saves the open invoice before another takes its place, since it is kept (PLAN.md
+   * §4.14). False when it could not be saved: nothing should replace it then, or what was
+   * typed last would be lost.
+   */
+  async function saveFirst(): Promise<boolean> {
+    await save()
+    return !canPersist.value || !hasUnsavedChanges.value
+  }
+
+  /**
    * Puts another invoice in place of this one, keeping this one and its images in memory
-   * for undoNewInvoice. Its stored record stays until discardPreviousInvoice.
+   * for undoNewInvoice.
    */
   function swapIn(next: Invoice): ReplacedInvoice {
     const previous = snapshot()
     const images = referencedAssetIds(previous).flatMap((id) => assets.hold(id) ?? [])
     replaceInvoice(next)
-    return { invoice: previous, images, startedId: next.id }
+    return { invoice: previous, images, startedIds: [next.id] }
   }
 
   /**
-   * Load example (PLAN.md §4.10): a finished sample in place of this invoice, keeping its
-   * number. Undone and cleaned up like New.
+   * New (PLAN.md §4.8): starts the next invoice under `number`, keeping the business
+   * details, the client's, both or neither. The open invoice is saved first and stays in
+   * the list. Resolves null when it could not be saved.
    */
-  function loadExample(): ReplacedInvoice {
-    return swapIn(createExampleInvoice({ number: invoice.value.number }))
+  async function startNewInvoice(
+    choice: NewInvoiceChoice,
+    number: string,
+  ): Promise<ReplacedInvoice | null> {
+    if (!(await saveFirst())) return null
+    return swapIn(createNextInvoice(snapshot(), { ...choice, number }))
   }
 
-  /** The backup file of this invoice and its images, and the saved lists (PLAN.md §5.3). */
-  async function backupFile(saved: SavedLists = {}): Promise<BackupFile> {
+  /** Load example (PLAN.md §4.10): a finished sample as a new invoice, undone like New. */
+  async function loadExample(number: string): Promise<ReplacedInvoice | null> {
+    if (!(await saveFirst())) return null
+    return swapIn(createExampleInvoice({ number }))
+  }
+
+  /** Reads a stored invoice, or null when it is missing or cannot be read. */
+  async function readStored(id: string): Promise<Invoice | null> {
+    try {
+      const stored = await invoiceRepository.get(id)
+      if (stored.status !== 'found') return null
+      dropClientLogo(stored.invoice)
+      return stored.invoice
+    } catch (error) {
+      console.error('Reading a stored invoice failed', error)
+      return null
+    }
+  }
+
+  /**
+   * Shows a stored invoice in place of this one, with its images, and makes it the one the
+   * app opens to. Nothing is saved, unless reading it repaired it. Other tabs follow.
+   */
+  async function showStored(id: string): Promise<boolean> {
+    const next = await readStored(id)
+    if (!next) return false
+    const repaired = await loadImages(next)
+    replaceInvoice(next)
+    savedRevision.value = repaired ? revision.value - 1 : revision.value
+    try {
+      await setCurrentInvoice(id)
+      tabChannel().announceSaved(id)
+    } catch (error) {
+      console.error('Storing which invoice is open failed', error)
+    }
+    return true
+  }
+
+  /** Opens an invoice from the list (PLAN.md §4.14), saving the open one first. */
+  async function openInvoice(id: string): Promise<'ok' | SwitchProblem> {
+    if (id === invoice.value.id) return 'ok'
+    if (!(await saveFirst())) return 'notSaved'
+    return (await showStored(id)) ? 'ok' : 'unreadable'
+  }
+
+  /**
+   * Duplicate (PLAN.md §4.14): a copy of an invoice, under `number` and dated today, opened
+   * in place of this one, which is saved first. Undone like New.
+   */
+  async function duplicateInvoice(
+    id: string,
+    number: string,
+  ): Promise<ReplacedInvoice | SwitchProblem> {
+    if (!(await saveFirst())) return 'notSaved'
+    const source = id === invoice.value.id ? snapshot() : await readStored(id)
+    if (!source) return 'unreadable'
+    const copy = createDuplicateInvoice(source, { number })
+    // The copy shares the original's images: shown before the copy is.
+    await loadImages(copy)
+    return swapIn(copy)
+  }
+
+  /**
+   * Deletes an invoice from the list (PLAN.md §4.14). The open one is replaced by
+   * `instead.openId`, or, when there is no other, by a blank invoice numbered
+   * `instead.number` that keeps the business details. Resolves with what restoreInvoice
+   * needs, or null when there was nothing to delete.
+   */
+  async function deleteInvoice(
+    id: string,
+    instead: { openId: string | null; number: string },
+  ): Promise<DeletedInvoice | null> {
+    if (id !== invoice.value.id) {
+      if (!canPersist.value) return null
+      const stored = await readStored(id)
+      if (!stored) return null
+      const images = await assets.read(referencedAssetIds(stored))
+      await deleteUnlessCurrent(id)
+      return { invoice: stored, images, wasOpen: false, startedId: null }
+    }
+
+    if (inFlight) await inFlight
+    const deleted = snapshot()
+    const images = referencedAssetIds(deleted).flatMap((imageId) => assets.hold(imageId) ?? [])
+    let startedId: string | null = null
+    const opened = canPersist.value && instead.openId !== null && (await showStored(instead.openId))
+    if (!opened) {
+      const blank = createNextInvoice(deleted, {
+        keepDetails: true,
+        keepClient: false,
+        number: instead.number,
+      })
+      replaceInvoice(blank)
+      startedId = blank.id
+      // Saved first: the deleted invoice is still the one the app opens to until then.
+      await save()
+    }
+    if (canPersist.value) await deleteUnlessCurrent(id)
+    return { invoice: deleted, images, wasOpen: true, startedId }
+  }
+
+  /**
+   * Undoes deleteInvoice: the invoice is stored again with its images and, if it was open,
+   * opened again, deleting the blank one started in its place. Resolves 'ok', or why an
+   * image could not be stored again; the invoice is restored either way.
+   */
+  async function restoreInvoice(deleted: DeletedInvoice): Promise<ImageSaveResult> {
+    let result: ImageSaveResult = 'ok'
+    if (canPersist.value) {
+      try {
+        await invoiceRepository.put(deleted.invoice)
+        await assets.restore(deleted.images, { persist: true, show: false })
+      } catch (error) {
+        console.error('Storing the deleted invoice again failed', error)
+        result = isQuotaError(error) ? 'storageFull' : 'failed'
+      }
+    }
+    if (!deleted.wasOpen) return result
+    if (canPersist.value && result === 'ok') {
+      if (await saveFirst()) await showStored(deleted.invoice.id)
+    } else {
+      void assets.restore(deleted.images, { persist: false })
+      replaceInvoice(structuredClone(deleted.invoice))
+    }
+    if (deleted.startedId !== null && canPersist.value) {
+      void sweepImages(() => deleteUnlessCurrent(deleted.startedId ?? ''))
+    }
+    return result
+  }
+
+  /** The backup file of every invoice and its images, and the saved lists (PLAN.md §5.3). */
+  async function backupFile(extras: BackupExtras = {}): Promise<BackupFile> {
     const current = snapshot()
-    const held = referencedAssetIds(current).flatMap((id) => assets.hold(id) ?? [])
+    const invoices = (extras.invoices ?? []).filter((other) => other.id !== current.id)
+    const ids = new Set([current, ...invoices].flatMap(referencedAssetIds))
+    const held = await assets.read([...ids])
     const images = await Promise.all(
       held.map(async (image) => ({
         id: image.id,
@@ -876,27 +1029,43 @@ export const useInvoiceStore = defineStore('invoice', () => {
         bytes: new Uint8Array(await image.blob.arrayBuffer()),
       })),
     )
-    return buildBackup(current, images, saved)
+    return buildBackup(current, images, { ...extras, invoices })
   }
 
   /**
-   * Import backup (PLAN.md §4.10): an invoice read from a backup file, already checked and
-   * under new ids, with its images, in place of this one. Undone and cleaned up like New.
-   * Resolves with what undoNewInvoice needs, and 'ok' or why an image could not be stored;
-   * the invoice is imported either way.
+   * Import backup (PLAN.md §4.10, §4.14): invoices read from a backup file, already checked,
+   * that are not stored here yet, with their images. They are all stored, and the first is
+   * opened in place of this one, which is saved first. Undone like New, which deletes them
+   * all again. Resolves null when the open invoice could not be saved; otherwise with what
+   * undoNewInvoice needs, and 'ok' or why something could not be stored.
    */
-  async function importInvoice(
-    next: Invoice,
+  async function importInvoices(
+    added: readonly Invoice[],
     images: readonly HeldImage[],
-  ): Promise<{ replaced: ReplacedInvoice; result: ImageSaveResult }> {
-    // As in undoNewInvoice: in memory before the sheet asks for them, stored after.
-    const restoring = assets.restore(images, { persist: canPersist.value })
-    const replaced = swapIn(next)
+  ): Promise<{ replaced: ReplacedInvoice; result: ImageSaveResult } | null> {
+    const [first, ...rest] = added
+    if (!first || !(await saveFirst())) return null
+    const shown = new Set(referencedAssetIds(first))
     let result: ImageSaveResult = 'ok'
+    // As in undoNewInvoice: in memory before the sheet asks for them, stored after.
+    const restoring = assets.restore(
+      images.filter((image) => shown.has(image.id)),
+      { persist: canPersist.value },
+    )
+    const replaced = swapIn(first)
+    replaced.startedIds = added.map((each) => each.id)
     try {
       await restoring
+      if (canPersist.value) {
+        // The records first, so a sweep in between never takes their images for unused.
+        for (const other of rest) await invoiceRepository.put(other)
+        await assets.restore(
+          images.filter((image) => !shown.has(image.id)),
+          { persist: true, show: false },
+        )
+      }
     } catch (error) {
-      console.error('Storing the imported images failed', error)
+      console.error('Storing the imported invoices failed', error)
       result = isQuotaError(error) ? 'storageFull' : 'failed'
     }
     if (canPersist.value) await save()
@@ -904,9 +1073,10 @@ export const useInvoiceStore = defineStore('invoice', () => {
   }
 
   /**
-   * Undoes New: puts the previous invoice back exactly as it was, with its images, and
-   * deletes the one New started along with any image only it used. Resolves 'ok', or
-   * why an image could not be stored again; the invoice is restored either way.
+   * Undoes New, Duplicate, Load example or an import: puts the previous invoice back
+   * exactly as it was, with its images, and deletes what they started along with any
+   * image only those used. Resolves 'ok', or why an image could not be stored again; the
+   * invoice is restored either way.
    */
   async function undoNewInvoice(replaced: ReplacedInvoice): Promise<ImageSaveResult> {
     if (invoice.value.id === replaced.invoice.id) return 'ok'
@@ -923,27 +1093,16 @@ export const useInvoiceStore = defineStore('invoice', () => {
     }
     if (canPersist.value) {
       await save()
-      void sweepImages(() => deleteUnlessCurrent(replaced.startedId))
+      void sweepImages(async () => {
+        for (const id of replaced.startedIds) await deleteUnlessCurrent(id)
+      })
     }
     return result
-  }
-
-  /**
-   * Called once New's undo is no longer on offer: deletes the previous invoice from
-   * storage, and its images that nothing uses now (PLAN.md §5.3). The new invoice is
-   * saved first; if that fails, the previous record stays, because the app still opens
-   * to it.
-   */
-  async function discardPreviousInvoice(replaced: ReplacedInvoice): Promise<void> {
-    if (!canPersist.value || invoice.value.id === replaced.invoice.id) return
-    await save()
-    await sweepImages(() => deleteUnlessCurrent(replaced.invoice.id))
   }
 
   return {
     invoice,
     totals,
-    nextNumber,
     canAddLine,
     canAddPayment,
     canAddExtraCharge,
@@ -1003,9 +1162,12 @@ export const useInvoiceStore = defineStore('invoice', () => {
     setSignerName,
     startNewInvoice,
     loadExample,
+    openInvoice,
+    duplicateInvoice,
+    deleteInvoice,
+    restoreInvoice,
     backupFile,
-    importInvoice,
+    importInvoices,
     undoNewInvoice,
-    discardPreviousInvoice,
   }
 })

@@ -1,10 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openWith } from './helpers'
 
-// New invoice (Phase 7, PLAN.md §4.8): the confirm dialog with Keep my business details,
-// the number advancing, the undo restoring everything including logos, and storage
-// holding only the current invoice once the undo has gone. Runs in the phone and
-// desktop projects.
+// New invoice (Phase 7, PLAN.md §4.8, §4.14): the confirm dialog with Keep my business
+// details, the number advancing, the previous invoice kept in the list, and the undo
+// restoring everything including logos and deleting the new invoice. Runs in the phone
+// and desktop projects.
 
 const SVG = Buffer.from(
   '<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" width="120" height="40"><rect width="120" height="40" fill="#0e7490"/></svg>',
@@ -86,9 +86,9 @@ test('New keeps my business details by default and advances the number', async (
   await expect(logo(page, 'Your logo')).toBeVisible()
   await expect(page.getByTestId('toast')).toContainText('New invoice started')
 
-  // Once the undo has gone, only the new invoice and the logo it kept are stored.
-  await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 15_000 })
-  await expect.poll(() => storedCounts(page)).toEqual({ invoices: 1, images: 1 })
+  // Both invoices are kept, sharing the logo.
+  await waitForSave(page)
+  await expect.poll(() => storedCounts(page)).toEqual({ invoices: 2, images: 1 })
   await page.reload()
   await expect(page.getByLabel('Invoice no.')).toHaveValue('INV-0008')
   await expect(logo(page, 'Your logo')).toBeVisible()
@@ -108,8 +108,9 @@ test('New without keeping details clears everything but still advances the numbe
   await expect(page.getByLabel('Client name')).toHaveValue('')
   await expect(logo(page, 'Your logo')).toHaveCount(0)
 
-  await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 15_000 })
-  await expect.poll(() => storedCounts(page)).toEqual({ invoices: 1, images: 0 })
+  // The previous invoice, and its logo, are kept.
+  await waitForSave(page)
+  await expect.poll(() => storedCounts(page)).toEqual({ invoices: 2, images: 1 })
   await page.reload()
   await expect(page.getByLabel('Invoice no.')).toHaveValue('INV-0008')
   await expect(page.getByLabel('Your business name')).toHaveValue('')
@@ -122,7 +123,7 @@ test('Keep client details starts another invoice to the same client', async ({
   await startWithLogo(page)
   await openNewDialog(page, isMobile)
   await dialog(page).getByRole('checkbox', { name: 'Keep client details' }).check()
-  await expect(dialog(page)).toContainText('The lines, payments and notes are cleared')
+  await expect(dialog(page)).toContainText('The lines, payments and notes start empty')
   await dialog(page).getByRole('button', { name: 'Start new invoice' }).click()
 
   await expect(page.getByLabel('Invoice no.')).toHaveValue('INV-0008')
@@ -132,8 +133,8 @@ test('Keep client details starts another invoice to the same client', async ({
   await expect(page.getByLabel('Description, line 1')).toHaveValue('')
   await expect(logo(page, 'Your logo')).toBeVisible()
 
-  await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 15_000 })
-  await expect.poll(() => storedCounts(page)).toEqual({ invoices: 1, images: 1 })
+  await waitForSave(page)
+  await expect.poll(() => storedCounts(page)).toEqual({ invoices: 2, images: 1 })
   await page.reload()
   await expect(page.getByLabel('Client name')).toHaveValue('Acme Pvt Ltd')
   await expect(logo(page, 'Your logo')).toBeVisible()

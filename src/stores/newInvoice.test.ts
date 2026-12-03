@@ -4,7 +4,7 @@ import { toRaw } from 'vue'
 import { fullInvoice, invoiceWith } from '@/domain/test-fixtures'
 import { assetRepository, deleteUnusedAssets } from '@/storage/assetRepository'
 import { connect } from '@/storage/db'
-import { invoiceRepository, loadCurrentInvoice } from '@/storage/invoiceRepository'
+import { invoiceRepository } from '@/storage/invoiceRepository'
 import {
   makeStorageUnavailable,
   putInvoiceWithImages,
@@ -16,9 +16,9 @@ import {
 import { useAssetsStore } from './assets'
 import { useInvoiceStore } from './invoice'
 
-// New invoice (PLAN.md §4.8, §5.3): the keep-details checkbox, the number always
-// advancing, an undo that restores everything including images, and the previous record
-// and its unused images deleted once the undo window closes.
+// New invoice (PLAN.md §4.8, §4.14): the keep-details checkboxes, the number it is given,
+// the open invoice saved first and kept, and an undo that restores everything including
+// images and deletes the invoice New started.
 
 const KEEP_DETAILS = { keepDetails: true, keepClient: false }
 const KEEP_NOTHING = { keepDetails: false, keepClient: false }
@@ -61,14 +61,16 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+const NEXT = 'INV-0008'
+
 describe('starting a new invoice', () => {
-  it('keeps the business details when asked, and advances the number', async () => {
+  it('keeps the business details when asked, under the number given', async () => {
     const old = stored()
     const { store, assets } = await openWith(old)
-    store.startNewInvoice(KEEP_DETAILS)
+    await store.startNewInvoice(KEEP_DETAILS, NEXT)
 
     expect(store.invoice.id).not.toBe(old.id)
-    expect(store.invoice.number).toBe('INV-0008')
+    expect(store.invoice.number).toBe(NEXT)
     expect(store.invoice.from).toEqual(old.from)
     expect(store.invoice.signature).toEqual(old.signature)
     expect(store.invoice.to.name).toBe('')
@@ -80,10 +82,10 @@ describe('starting a new invoice', () => {
     expect(assets.get(old.signature?.assetId)).not.toBeNull()
   })
 
-  it('clears everything without keeping details, and still advances the number', async () => {
+  it('clears everything without keeping details', async () => {
     const { store, assets } = await openWith()
-    store.startNewInvoice(KEEP_NOTHING)
-    expect(store.invoice.number).toBe('INV-0008')
+    await store.startNewInvoice(KEEP_NOTHING, NEXT)
+    expect(store.invoice.number).toBe(NEXT)
     expect(store.invoice.from.name).toBe('')
     expect(store.invoice.from.logoAssetId).toBeNull()
     expect(store.invoice.signature).toBeNull()
@@ -93,35 +95,41 @@ describe('starting a new invoice', () => {
   it('keeps the client when asked', async () => {
     const old = stored()
     const { store } = await openWith(old)
-    store.startNewInvoice(KEEP_BOTH)
+    await store.startNewInvoice(KEEP_BOTH, NEXT)
     expect(store.invoice.to).toEqual(old.to)
     expect(store.invoice.items[0]?.description).toBe('')
     expect(store.invoice.payments).toEqual([])
   })
 
-  it('offers the next number before it is used', async () => {
-    const { store } = await openWith()
-    expect(store.nextNumber).toBe('INV-0008')
-  })
-
-  it('is what the app opens to once saved, while the previous record waits', async () => {
+  it('saves the open invoice first, with what was typed last, and keeps it', async () => {
     const old = stored()
     const { store } = await openWith(old)
-    store.startNewInvoice(KEEP_NOTHING)
+    store.updateDetails({ notes: 'Typed just now' })
+    await store.startNewInvoice(KEEP_NOTHING, NEXT)
     await settle(store)
 
     expect((await invoiceRepository.list()).sort()).toEqual([old.id, store.invoice.id].sort())
-    // Nothing of the previous invoice is deleted while its undo is on offer.
+    expect(await invoiceRepository.get(old.id)).toMatchObject({
+      status: 'found',
+      invoice: { notes: 'Typed just now' },
+    })
     expect(await storedAssetIds()).toContain(old.from.logoAssetId)
     const after = await reload()
-    expect(after.store.invoice.number).toBe('INV-0008')
+    expect(after.store.invoice.number).toBe(NEXT)
   })
 
-  it('advances again from the new number', async () => {
-    const { store } = await openWith()
-    store.startNewInvoice(KEEP_DETAILS)
-    store.startNewInvoice(KEEP_DETAILS)
-    expect(store.invoice.number).toBe('INV-0009')
+  it('starts nothing when the open invoice cannot be saved', async () => {
+    const old = stored()
+    const { store } = await openWith(old)
+    store.updateDetails({ notes: 'Typed just now' })
+    // The device is out of space, so saving the open invoice fails.
+    const db = await connect()
+    vi.spyOn(db, 'transaction').mockImplementationOnce(() => {
+      throw new DOMException('Full', 'QuotaExceededError')
+    })
+    expect(await store.startNewInvoice(KEEP_NOTHING, NEXT)).toBeNull()
+    expect(store.invoice.id).toBe(old.id)
+    expect(store.invoice.notes).toBe('Typed just now')
   })
 })
 
@@ -133,7 +141,8 @@ describe('undoing New', () => {
   ])('restores the previous invoice in full, with its images (%o)', async (choice) => {
     const old = stored()
     const { store, assets } = await openWith(old)
-    const replaced = store.startNewInvoice(choice)
+    const replaced = await store.startNewInvoice(choice, NEXT)
+    if (!replaced) throw new Error('Not started')
     await settle(store)
     const startedId = store.invoice.id
 
@@ -154,7 +163,8 @@ describe('undoing New', () => {
   it('works before the new invoice was ever saved', async () => {
     const old = stored()
     const { store } = await openWith(old)
-    const replaced = store.startNewInvoice(KEEP_NOTHING)
+    const replaced = await store.startNewInvoice(KEEP_NOTHING, NEXT)
+    if (!replaced) throw new Error('Not started')
     await store.undoNewInvoice(replaced)
     expect(toRaw(store.invoice)).toEqual(old)
     await settle(store)
@@ -163,7 +173,8 @@ describe('undoing New', () => {
 
   it('deletes images added to the new invoice that only it used', async () => {
     const { store, assets } = await openWith()
-    const replaced = store.startNewInvoice(KEEP_NOTHING)
+    const replaced = await store.startNewInvoice(KEEP_NOTHING, NEXT)
+    if (!replaced) throw new Error('Not started')
     await store.setLogo({
       blob: new Blob([new Uint8Array(4)], { type: 'image/png' }),
       mime: 'image/png',
@@ -183,9 +194,10 @@ describe('undoing New', () => {
   it('stores the images again if another tab cleared them meanwhile', async () => {
     const old = stored()
     const { store } = await openWith(old)
-    const replaced = store.startNewInvoice(KEEP_NOTHING)
+    const replaced = await store.startNewInvoice(KEEP_NOTHING, NEXT)
+    if (!replaced) throw new Error('Not started')
     await settle(store)
-    // Another tab opening now deletes the previous record and its images.
+    // Another tab deletes the previous invoice from the list, and its images go.
     await invoiceRepository.delete(old.id)
     await deleteUnusedAssets(() => [])
     expect(await storedAssetIds()).toEqual([])
@@ -200,7 +212,8 @@ describe('undoing New', () => {
   it('still restores the invoice when an image cannot be stored again', async () => {
     const old = stored()
     const { store, assets } = await openWith(old)
-    const replaced = store.startNewInvoice(KEEP_NOTHING)
+    const replaced = await store.startNewInvoice(KEEP_NOTHING, NEXT)
+    if (!replaced) throw new Error('Not started')
     await settle(store)
     await invoiceRepository.delete(old.id)
     await deleteUnusedAssets(() => [])
@@ -215,7 +228,8 @@ describe('undoing New', () => {
 
   it('does nothing when the previous invoice is already back', async () => {
     const { store } = await openWith()
-    const replaced = store.startNewInvoice(KEEP_DETAILS)
+    const replaced = await store.startNewInvoice(KEEP_DETAILS, NEXT)
+    if (!replaced) throw new Error('Not started')
     await store.undoNewInvoice(replaced)
     const revision = store.revision
     await store.undoNewInvoice(replaced)
@@ -223,74 +237,11 @@ describe('undoing New', () => {
   })
 })
 
-describe('once the undo window closes', () => {
-  it('deletes the previous record and the images only it used', async () => {
+describe('the next visit', () => {
+  it('keeps both invoices and their images, even if the page closed during the undo', async () => {
     const old = stored()
     const { store } = await openWith(old)
-    const replaced = store.startNewInvoice(KEEP_DETAILS)
-    await store.discardPreviousInvoice(replaced)
-
-    expect(await invoiceRepository.list()).toEqual([store.invoice.id])
-    expect(await storedAssetIds()).toEqual(
-      [old.from.logoAssetId, old.signature?.assetId].filter((id) => id !== undefined).sort(),
-    )
-  })
-
-  it('deletes every image when nothing was kept', async () => {
-    const { store } = await openWith()
-    const replaced = store.startNewInvoice(KEEP_NOTHING)
-    await store.discardPreviousInvoice(replaced)
-    expect(await invoiceRepository.list()).toEqual([store.invoice.id])
-    expect(await storedAssetIds()).toEqual([])
-  })
-
-  it('keeps the previous record if the new invoice could not be saved', async () => {
-    const old = stored()
-    const { store } = await openWith(old)
-    const replaced = store.startNewInvoice(KEEP_NOTHING)
-    // The device is out of space, so the new invoice's save fails.
-    const db = await connect()
-    vi.spyOn(db, 'transaction').mockImplementationOnce(() => {
-      throw new DOMException('Full', 'QuotaExceededError')
-    })
-    await store.discardPreviousInvoice(replaced)
-
-    expect(store.saveError).toBe('storageFull')
-    expect(await loadCurrentInvoice()).toMatchObject({ status: 'found', invoice: { id: old.id } })
-    expect(await storedAssetIds()).toContain(old.from.logoAssetId)
-  })
-
-  it('leaves the restored invoice alone after an undo', async () => {
-    const old = stored()
-    const { store } = await openWith(old)
-    const replaced = store.startNewInvoice(KEEP_DETAILS)
-    await store.undoNewInvoice(replaced)
-    await store.discardPreviousInvoice(replaced)
-    await useAssetsStore().idle()
-    expect(await invoiceRepository.list()).toEqual([old.id])
-    expect(await storedAssetIds()).toContain(old.from.logoAssetId)
-  })
-
-  it('can still be undone afterwards, from memory', async () => {
-    const old = stored()
-    const { store } = await openWith(old)
-    const replaced = store.startNewInvoice(KEEP_NOTHING)
-    await store.discardPreviousInvoice(replaced)
-    expect(await storedAssetIds()).toEqual([])
-
-    await store.undoNewInvoice(replaced)
-    await useAssetsStore().idle()
-    const after = await reload()
-    expect(toRaw(after.store.invoice)).toEqual(old)
-    expect(after.assets.get(old.from.logoAssetId)).not.toBeNull()
-  })
-})
-
-describe('a page that closed while the undo was on offer', () => {
-  it('has the previous record and its unused images deleted on the next visit', async () => {
-    const old = stored()
-    const { store } = await openWith(old)
-    store.startNewInvoice(KEEP_BOTH)
+    await store.startNewInvoice(KEEP_BOTH, NEXT)
     // The kept business details, with a new logo: the old one is only the old invoice's.
     await store.setLogo({
       blob: new Blob([new Uint8Array(4)], { type: 'image/png' }),
@@ -302,8 +253,9 @@ describe('a page that closed while the undo was on offer', () => {
 
     const after = await reload()
     await after.assets.idle()
-    expect(await invoiceRepository.list()).toEqual([after.store.invoice.id])
-    expect(await storedAssetIds()).not.toContain(old.from.logoAssetId)
+    expect(after.store.invoice.number).toBe(NEXT)
+    expect(await invoiceRepository.list()).toHaveLength(2)
+    expect(await storedAssetIds()).toContain(old.from.logoAssetId)
     expect(await storedAssetIds()).toContain(old.signature?.assetId)
   })
 
@@ -327,9 +279,9 @@ describe('when storage cannot be used', () => {
     })
     const logo = store.invoice.from.logoAssetId
     store.updateParty('to', { name: 'Acme' })
-    const replaced = store.startNewInvoice(KEEP_NOTHING)
+    const replaced = await store.startNewInvoice(KEEP_NOTHING, NEXT)
+    if (!replaced) throw new Error('Not started')
     expect(assets.get(logo)).toBeNull()
-    await store.discardPreviousInvoice(replaced)
 
     expect(await store.undoNewInvoice(replaced)).toBe('ok')
     expect(store.invoice.to.name).toBe('Acme')

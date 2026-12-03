@@ -81,6 +81,8 @@ export interface NextInvoiceOptions {
   keepDetails: boolean
   /** The "Keep client details" checkbox, for another invoice to the same client. */
   keepClient: boolean
+  /** The new invoice's number; by default the one after the previous invoice's. */
+  number?: string
   now?: Date
 }
 
@@ -96,9 +98,9 @@ export interface NextInvoiceOptions {
  */
 export function createNextInvoice(
   previous: Invoice,
-  { keepDetails, keepClient, now = new Date() }: NextInvoiceOptions,
+  { keepDetails, keepClient, number, now = new Date() }: NextInvoiceOptions,
 ): Invoice {
-  const next = createBlankInvoice({ now, number: nextInvoiceNumber(previous.number) })
+  const next = createBlankInvoice({ now, number: number ?? nextInvoiceNumber(previous.number) })
   if (keepClient) next.to = { ...previous.to, logoAssetId: null }
   if (!keepDetails) return next
 
@@ -114,5 +116,32 @@ export function createNextInvoice(
     paymentDetails: previous.paymentDetails,
     terms: previous.terms,
     appearance: { ...previous.appearance },
+  }
+}
+
+/**
+ * Duplicate (PLAN.md §4.14): a copy of an invoice as a new one, under the given number
+ * and dated today, its due date following its payment terms. Everything on it is kept
+ * (the client, lines, notes, settings and images) apart from the payments, so the copy
+ * starts unpaid. Its lines get new ids. Nothing is shared with `source`.
+ */
+export function createDuplicateInvoice(
+  source: Invoice,
+  { number, now = new Date() }: { number: string; now?: Date },
+): Invoice {
+  const copy = structuredClone(source)
+  const issueDate = todayIso(now)
+  const timestamp = now.toISOString()
+  return {
+    ...copy,
+    id: newId(),
+    number,
+    issueDate,
+    dueDate: dueDateForTerms(issueDate, copy.paymentTerms, copy.dueDate),
+    items: copy.items.map((item) => ({ ...item, id: newId() })),
+    extraCharges: copy.extraCharges.map((charge) => ({ ...charge, id: newId() })),
+    payments: [],
+    createdAt: timestamp,
+    updatedAt: timestamp,
   }
 }

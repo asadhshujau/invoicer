@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { buildPdfFile, openInstalled, openWith, serveBuild } from './helpers'
+import { buildPdfFile, openInstalled, openWith, savePdfFile, serveBuild } from './helpers'
 
 // The accessibility scan (Phase 9, PLAN.md §8): axe-core against WCAG 2.2 A and AA, in
 // each state of the app a person meets, at phone size and on a computer, in light and
@@ -69,6 +69,24 @@ for (const theme of ['light', 'dark'] as const) {
       }
       await expect(page.getByRole('dialog')).toBeVisible()
       await scan(page, 'new invoice dialog')
+    })
+
+    test('the invoice list, the saved lists, and a deleted invoice', async ({ page, isMobile }) => {
+      await openWith(page, { lines: 8, payments: [['2026-12-02', 10_000]] })
+      await buildPdfFile(page, isMobile)
+      await savePdfFile(page, isMobile)
+      await page.keyboard.press('Escape')
+      await page.getByRole('banner').getByRole('button', { name: 'Invoices' }).click()
+      await expect(page.getByRole('dialog', { name: 'Invoices' })).toBeVisible()
+      await scan(page, 'invoice list')
+      await page.getByRole('button', { name: 'Actions, INV-0007' }).click()
+      await page.getByRole('menuitem', { name: 'Delete' }).click()
+      await expect(page.getByRole('dialog', { name: 'Invoices' })).toContainText('deleted')
+      await scan(page, 'deleted invoice')
+      await page.keyboard.press('Escape')
+      await page.getByTestId('sheet').getByRole('button', { name: 'Add saved item' }).click()
+      await expect(page.getByRole('searchbox', { name: 'Search saved items' })).toBeVisible()
+      await scan(page, 'saved items')
     })
 
     test('the PDF export sheet, and Preview on a phone', async ({ page, isMobile }) => {

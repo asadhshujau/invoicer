@@ -7,11 +7,12 @@ import IconButton from '@/components/ui/IconButton.vue'
 import { inputClass } from '@/components/ui/controlClasses'
 import { useUiStore } from '@/stores/ui'
 
-// The list behind Choose client and Add saved item (PLAN.md §4.12, §4.13): tap an entry
-// to use it, or the bin to remove it. Toasts sit under an open sheet, so a removal's Undo
-// is offered in the list itself, in the removed entry's place, until the list closes.
-// A long list gets a search box. The rows are taken when the list opens, so a removed
-// entry keeps its place.
+// The list behind Choose client, Add saved item and Invoices (PLAN.md §4.12–§4.14): tap
+// an entry to use it, or the bin (or the `controls` slot's own way) to remove it. Toasts
+// sit under an open sheet, so a removal's Undo is offered in the list itself, in the
+// removed entry's place, until the list closes. A long list gets a search box. The rows
+// are taken when the list opens, so a removed entry keeps its place. A removal that
+// throws leaves the entry as it was.
 const props = defineProps<{
   title: string
   intro: string
@@ -24,10 +25,18 @@ const props = defineProps<{
   restore: (entry: T) => Promise<unknown>
   /** Given for a list that can be searched: the search box's label, and what matches. */
   search?: { label: string; matches: (entry: T, query: string) => boolean }
+  /** What a removal is called in its place: "removed", or "deleted". */
+  removedWord?: string
+  /** Marks the entry in use, such as the open invoice. */
+  isCurrent?: (entry: T) => boolean
 }>()
 const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ choose: [entry: T]; closeAutoFocus: [event: Event] }>()
-defineSlots<{ aside?: (props: { entry: T }) => unknown }>()
+defineSlots<{
+  default?: () => unknown
+  aside?: (props: { entry: T }) => unknown
+  controls?: (props: { entry: T; remove: () => void }) => unknown
+}>()
 
 /** Fewer than this fit on a phone screen without searching. */
 const SEARCH_FROM = 7
@@ -62,10 +71,17 @@ async function focusRow(id: string, control: 'choose' | 'undo'): Promise<void> {
     ?.focus()
 }
 
+const removedWord = computed(() => props.removedWord ?? 'removed')
+
 async function removeEntry(entry: T): Promise<void> {
-  await props.remove(entry)
+  try {
+    await props.remove(entry)
+  } catch (error) {
+    console.error('Removing from the list failed', error)
+    return
+  }
   removed.add(entry.id)
-  ui.announce(`${props.name(entry)} removed`)
+  ui.announce(`${props.name(entry)} ${removedWord.value}`)
   await focusRow(entry.id, 'undo')
 }
 
@@ -84,6 +100,7 @@ async function undoRemove(entry: T): Promise<void> {
     @close-auto-focus="emit('closeAutoFocus', $event)"
   >
     <p class="text-sm text-fg-muted">{{ intro }}</p>
+    <slot />
     <div v-if="searchable && search" class="relative mt-3">
       <label :for="searchId" class="sr-only">{{ search.label }}</label>
       <Search
@@ -112,6 +129,8 @@ async function undoRemove(entry: T): Promise<void> {
             type="button"
             class="flex min-h-touch min-w-0 flex-1 items-center gap-3 rounded-control px-2 py-1.5 text-left outline-none hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-focus"
             data-control="choose"
+            :aria-current="isCurrent?.(entry) ? 'true' : undefined"
+            :class="isCurrent?.(entry) && 'bg-surface-muted'"
             @click="emit('choose', entry)"
           >
             <span class="flex min-w-0 flex-1 flex-col items-start">
@@ -124,13 +143,15 @@ async function undoRemove(entry: T): Promise<void> {
             </span>
             <slot name="aside" :entry="entry" />
           </button>
-          <IconButton :label="`Remove ${name(entry)}`" @click="removeEntry(entry)">
-            <Trash2 />
-          </IconButton>
+          <slot name="controls" :entry="entry" :remove="() => removeEntry(entry)">
+            <IconButton :label="`Remove ${name(entry)}`" @click="removeEntry(entry)">
+              <Trash2 />
+            </IconButton>
+          </slot>
         </template>
         <template v-else>
           <p class="min-w-0 flex-1 truncate px-2 text-sm text-fg-muted">
-            {{ name(entry) }} removed
+            {{ name(entry) }} {{ removedWord }}
           </p>
           <Button variant="ghost" data-control="undo" @click="undoRemove(entry)">Undo</Button>
         </template>

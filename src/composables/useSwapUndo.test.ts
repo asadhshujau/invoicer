@@ -4,9 +4,9 @@ import { useInvoiceStore } from '@/stores/invoice'
 import { NEW_INVOICE_UNDO_MS, useUiStore } from '@/stores/ui'
 import { useSwapUndo } from './useSwapUndo'
 
-// The undo after New, Import backup and Load example: the previous invoice comes back,
-// and if its images cannot be stored again the person is told, not left to find them
-// missing next time.
+// The undo after New, Duplicate, Import backup and Load example: the previous invoice
+// comes back, and if its images cannot be stored again the person is told, not left to
+// find them missing next time. An invoice that could not be saved first is reported.
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -22,7 +22,8 @@ async function started() {
   const ui = useUiStore()
   await store.load()
   store.updateDetails({ notes: 'Previous invoice' })
-  const replaced = store.startNewInvoice({ keepDetails: true, keepClient: false })
+  const replaced = await store.startNewInvoice({ keepDetails: true, keepClient: false }, 'INV-0002')
+  if (!replaced) throw new Error('Not started')
   useSwapUndo().offerSwapUndo('New invoice started', replaced)
   return { store, ui }
 }
@@ -47,5 +48,14 @@ describe('useSwapUndo', () => {
     await vi.waitFor(() => expect(ui.backupDialog?.kind).toBe('problem'))
     const dialog = ui.backupDialog
     expect(dialog?.kind === 'problem' && dialog.message).toMatch(text)
+  })
+
+  it('says plainly when the open invoice could not be saved first', () => {
+    const ui = useUiStore()
+    useSwapUndo().showNotSaved('a new invoice wasn’t started')
+    const dialog = ui.backupDialog
+    expect(dialog?.kind === 'problem' && dialog.message).toMatch(
+      /couldn’t be saved, so a new invoice wasn’t started\. Free up some space/,
+    )
   })
 })

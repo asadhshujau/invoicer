@@ -35,7 +35,10 @@ export interface UndoToast {
 export type BackupDialog =
   | {
       kind: 'confirm'
-      invoice: Invoice
+      /** The backup's invoices not here yet, the one that was open first if it is new. */
+      invoices: Invoice[]
+      /** How many invoices the backup holds in all. */
+      inFile: number
       images: HeldImage[]
       skippedImages: number
       /** The backup's saved clients, added to the list unless already there. */
@@ -77,6 +80,8 @@ export const useUiStore = defineStore('ui', () => {
   const exportSheetOpen = ref(false)
   /** The New invoice confirm dialog (PLAN.md §4.8). */
   const newInvoiceDialogOpen = ref(false)
+  /** The invoice list (PLAN.md §4.14). */
+  const invoicesSheetOpen = ref(false)
   /** The print dialog showing: the one-time hint, or the message that printing failed. */
   const printDialog = ref<'hint' | 'blocked' | null>(null)
   /** Whether the one-time "Save as PDF" hint has been shown (PLAN.md §4.7). */
@@ -193,6 +198,7 @@ export const useUiStore = defineStore('ui', () => {
     fieldToFocus,
     settingsPanelOpen,
     newInvoiceDialogOpen,
+    invoicesSheetOpen,
     theme,
     setTheme,
     backupDialog,

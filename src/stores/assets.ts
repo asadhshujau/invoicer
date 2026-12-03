@@ -89,9 +89,14 @@ export const useAssetsStore = defineStore('assets', () => {
    * so the invoice can refer to them straight away, and the caller should do so before
    * awaiting. With `persist`, any that are no longer stored are stored again (another
    * tab may have cleared them). Rejects if storing fails; they stay in memory.
+   * `show: false` only stores them, for an invoice that is not open (an import, an undone
+   * delete).
    */
-  async function restore(held: readonly HeldImage[], options: { persist: boolean }): Promise<void> {
-    for (const image of held) if (!images.has(image.id)) register(image)
+  async function restore(
+    held: readonly HeldImage[],
+    options: { persist: boolean; show?: boolean },
+  ): Promise<void> {
+    if (options.show !== false) for (const image of held) if (!images.has(image.id)) register(image)
     if (!options.persist) return
     for (const image of held) {
       if (await assetRepository.get(image.id)) continue
@@ -103,6 +108,20 @@ export const useAssetsStore = defineStore('assets', () => {
         height: image.height,
       })
     }
+  }
+
+  /**
+   * Reads stored images without showing them, to keep for an undo: the images of an
+   * invoice that is not open, as it is deleted. Ones that are missing are left out.
+   */
+  async function read(ids: readonly string[]): Promise<HeldImage[]> {
+    const found: HeldImage[] = []
+    for (const id of new Set(ids)) {
+      const shown = hold(id)
+      const stored = shown ?? (await assetRepository.get(id))
+      if (stored) found.push(stored)
+    }
+    return found
   }
 
   /** The image without its URL, to keep for an undo after it is released. */
@@ -143,5 +162,5 @@ export const useAssetsStore = defineStore('assets', () => {
     return sweeping
   }
 
-  return { images, load, get, hold, add, restore, release, sweep, idle }
+  return { images, load, get, hold, read, add, restore, release, sweep, idle }
 })

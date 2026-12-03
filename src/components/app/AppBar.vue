@@ -1,8 +1,16 @@
 <script setup lang="ts">
-import { FilePlus, PanelRightClose, PanelRightOpen, Printer, SlidersHorizontal } from '@lucide/vue'
+import {
+  FilePlus,
+  FolderOpen,
+  PanelRightClose,
+  PanelRightOpen,
+  Printer,
+  SlidersHorizontal,
+} from '@lucide/vue'
 import Button from '@/components/ui/Button.vue'
 import IconButton from '@/components/ui/IconButton.vue'
 import { useExport } from '@/composables/useExport'
+import { useInvoiceList } from '@/composables/useInvoiceList'
 import { useInvoiceStore } from '@/stores/invoice'
 import { useUiStore } from '@/stores/ui'
 import OverflowMenu from './OverflowMenu.vue'
@@ -10,13 +18,15 @@ import PaidButton from './PaidButton.vue'
 import SaveIndicator from './SaveIndicator.vue'
 import ThemeMenu from './ThemeMenu.vue'
 
-// The slim top bar: app name and save state. On a phone, Settings and the menu; on a
-// computer, the settings panel toggle, New, Mark as paid, the menu and the primary Export PDF.
+// The slim top bar: app name and save state. On a phone, Invoices, Settings and the menu;
+// on a computer, Invoices, the settings panel toggle, New, Mark as paid, the menu and the
+// primary Export PDF.
 defineProps<{ settingsPanelId: string }>()
 
 const store = useInvoiceStore()
 const ui = useUiStore()
 const { exportPdf } = useExport()
+const { openList } = useInvoiceList()
 </script>
 
 <template>
@@ -27,6 +37,21 @@ const { exportPdf } = useExport()
       <h1 class="text-base font-semibold tracking-tight">Invoicer</h1>
       <SaveIndicator />
       <div class="ml-auto flex items-center gap-1 lg:gap-2">
+        <IconButton
+          label="Invoices"
+          aria-haspopup="dialog"
+          class="lg:hidden"
+          :disabled="!store.ready"
+          @click="openList"
+        >
+          <FolderOpen />
+        </IconButton>
+        <div class="hidden lg:block">
+          <Button variant="ghost" aria-haspopup="dialog" :disabled="!store.ready" @click="openList">
+            <FolderOpen aria-hidden="true" />
+            Invoices
+          </Button>
+        </div>
         <IconButton
           label="Settings"
           aria-haspopup="dialog"
