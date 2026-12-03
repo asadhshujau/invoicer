@@ -50,13 +50,51 @@ describe('backup files', () => {
     expect(file.assets).toHaveLength(2)
 
     const read = roundTrip(file)
-    expect(read).toEqual({ ok: true, invoice, images, skippedImages: 0 })
+    expect(read).toEqual({ ok: true, invoice, images, skippedImages: 0, clients: [] })
   })
 
   it('leaves out images the invoice does not use', () => {
     const { invoice, images } = withImages()
     const stray: ImageBytes = { id: 'stray', mime: 'image/png', bytes: PNG }
     expect(buildBackup(invoice, [...images, stray]).assets.map((a) => a.id)).not.toContain('stray')
+  })
+
+  it('carries the saved clients, without their ids', () => {
+    const { invoice, images } = withImages()
+    const shop = {
+      id: 'c1',
+      name: 'Book Corner',
+      address: 'Majeedhee Magu\nMalé',
+      tin: '',
+      email: '',
+      phone: '7771234',
+    }
+    const file = buildBackup(invoice, images, [shop])
+    expect(file.clients).toEqual([shop])
+    const read = roundTrip(file)
+    expect(read.ok && read.clients).toEqual([
+      {
+        name: 'Book Corner',
+        address: 'Majeedhee Magu\nMalé',
+        tin: '',
+        email: '',
+        phone: '7771234',
+      },
+    ])
+  })
+
+  it('reads a backup made before saved clients as having none', () => {
+    const { invoice, images } = withImages()
+    const older: Partial<ReturnType<typeof buildBackup>> = buildBackup(invoice, images)
+    delete older.clients
+    const read = roundTrip(older)
+    expect(read.ok && read.clients).toEqual([])
+  })
+
+  it('refuses a backup whose clients are malformed', () => {
+    const { invoice, images } = withImages()
+    const file = { ...buildBackup(invoice, images), clients: [{ id: 'c1', name: '' }] }
+    expect(roundTrip(file)).toEqual({ ok: false, problem: 'notBackup' })
   })
 
   it('reads an older invoice through the migrations', () => {

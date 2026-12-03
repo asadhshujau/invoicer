@@ -1,4 +1,5 @@
 import * as v from 'valibot'
+import { clientDetails, SavedClientsSchema, type ClientDetails, type SavedClient } from './clients'
 import { newId } from './ids'
 import {
   dropClientLogo,
@@ -13,9 +14,13 @@ import { SCHEMA_VERSION } from './invoice'
 import { readStoredInvoice } from './migrations'
 
 /**
- * The backup file (PLAN.md §4.10, §5.3): one JSON file holding the invoice and its images.
+ * The backup file (PLAN.md §4.10, §5.3): one JSON file holding the invoice, its images
+ * and the saved clients (§4.12).
  *
- *   { app: 'invoicer', schemaVersion, invoice, assets: [{ id, mime, dataUrl }] }
+ *   { app: 'invoicer', schemaVersion, invoice, assets: [{ id, mime, dataUrl }], clients }
+ *
+ * `clients` was added after v1 and is optional when read: a backup made before it has
+ * no clients. An older copy of the app ignores it.
  *
  * Reading one checks it as strictly as a stored record: the invoice goes through the
  * same migrations and validation, and each image is checked by its bytes, not by the
@@ -35,6 +40,7 @@ export interface BackupFile {
   schemaVersion: number
   invoice: Invoice
   assets: BackupAsset[]
+  clients: SavedClient[]
 }
 
 /** An image's bytes, as stored or as read from a backup. */
@@ -82,8 +88,12 @@ export function dataUrlBytes(url: string): Uint8Array | null {
 
 // ---------------------------------------------------------------------------------------
 
-/** The backup of an invoice, with the images it uses. */
-export function buildBackup(invoice: Invoice, images: readonly ImageBytes[]): BackupFile {
+/** The backup of an invoice, with the images it uses, and the saved clients. */
+export function buildBackup(
+  invoice: Invoice,
+  images: readonly ImageBytes[],
+  clients: readonly SavedClient[] = [],
+): BackupFile {
   const used = new Set(referencedAssetIds(invoice))
   return {
     app: BACKUP_APP,
@@ -96,6 +106,7 @@ export function buildBackup(invoice: Invoice, images: readonly ImageBytes[]): Ba
         mime: image.mime,
         dataUrl: `data:${image.mime};base64,${bytesToBase64(image.bytes)}`,
       })),
+    clients: clients.map((client) => ({ ...client })),
   }
 }
 
@@ -109,6 +120,8 @@ export type ParsedBackup =
       images: ImageBytes[]
       /** Images the invoice used that were missing or unreadable, now left off it. */
       skippedImages: number
+      /** The saved clients in the file, if any. */
+      clients: ClientDetails[]
     }
   | { ok: false; problem: BackupProblem }
 
@@ -126,6 +139,7 @@ const BackupSchema = v.object({
     ),
     v.maxLength(10),
   ),
+  clients: v.optional(SavedClientsSchema),
 })
 
 /**
@@ -161,7 +175,8 @@ export function parseBackup(text: string): ParsedBackup {
   const missing = new Set(referencedAssetIds(invoice))
   for (const image of images) missing.delete(image.id)
   dropMissingImages(invoice, missing)
-  return { ok: true, invoice, images, skippedImages: missing.size }
+  const clients = (file.output.clients ?? []).map(clientDetails)
+  return { ok: true, invoice, images, skippedImages: missing.size, clients }
 }
 
 /**

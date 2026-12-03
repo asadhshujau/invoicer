@@ -1,4 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
+import type { SavedClient } from '@/domain/clients'
 import type { ImageMime } from '@/domain/images'
 
 /**
@@ -17,6 +18,8 @@ export interface MetaValues {
   currentInvoiceId: string
   lastInvoiceNumber: string
   printHintSeen: boolean
+  /** Saved clients (PLAN.md §4.12), alphabetical. */
+  savedClients: SavedClient[]
 }
 export type MetaKey = keyof MetaValues
 

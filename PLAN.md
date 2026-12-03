@@ -95,6 +95,7 @@ Revision 5 changes: English only (all Dhivehi-related decisions removed). Androi
 | Logos | **The seller's logo only.** The client has no logo: the person making the invoice should not have to find the client's. Decided 2026-12-03, replacing logos for both parties. |
 | Extras in v1 | Accent colour + templates, backup file export/import, signature, dark mode, partial payments, drag-and-drop row reordering, offline / installable app. |
 | Small extras in v1 | Auto-numbering, payment-terms presets, undo on destructive actions, keyboard shortcuts. |
+| Saved clients | Added after v1 (2026-12-03). A client is **saved automatically when a PDF is saved or printed**; **Choose client** beside Bill to opens the list, to fill a client in or remove one; the **backup includes the list** (§4.12). |
 
 ### My defaults — say the word if you want any changed
 
@@ -392,6 +393,19 @@ Choosing **New** opens a confirm dialog:
 - **Accessibility.** Full keyboard operation, visible focus, labelled controls, reduced-motion support, WCAG AA contrast in both themes. Every field on the sheet is at least 24 px tall (WCAG 2.2's smallest target), 44 px on touch. An axe-core scan against WCAG 2.2 A and AA runs in the end-to-end tests over every state (blank, filled, settings, menus, dialogs, Preview, the export sheet, the toast), at phone size and on a computer, in light and dark; it must find nothing serious or critical. Tab reaches every group of choices in the settings, including the colour swatches.
 - **Multi-page invoices** and **page size** (covered above).
 
+### 4.12 Saved clients
+
+Added after v1, for people who invoice the same few clients again and again.
+
+- **Saved without a step of its own.** When a PDF is saved or shared from the export sheet, or the print view opens, the invoice's client is added to the list. A client of the same name (ignoring case and extra spaces) is updated to the latest details instead of being added twice. A client without a name is not saved.
+- **Choose client** sits beside the Bill to heading while the list has anyone in it, and is never printed. It opens a list (a bottom sheet), alphabetical, each client with the first line of the address under the name (or else the TIN, email or phone).
+- **Tapping a client** fills in all of Bill to (name, address, TIN, email, phone) and closes the list. If it replaced another client's details, the toast offers Undo ("Bill to changed to …"); filling an empty Bill to needs none.
+- **Removing** is the bin beside each client. Toasts sit beneath an open sheet, so the Undo appears in the list, in the removed client's place, until the list closes. Removing the last client leaves the list open with its Undo; once the list closes, focus goes to the client name, because Choose client has gone.
+- A removed client comes back the next time a PDF is saved for them.
+- **Backup** includes the list. Importing adds the clients that are not saved yet, matched by name, and never changes or removes one already there; the import's Undo takes the added ones away again.
+- At most 200 clients are kept; beyond that, new ones are not added, but saved ones still update.
+- The list loads at startup and again each time it opens, so a client saved in another tab is there. Each change reads the stored list before writing it, one change at a time.
+
 ---
 
 ## 5. Architecture
@@ -493,7 +507,7 @@ IndexedDB database `invoicer`, version 1:
 | --- | --- | --- |
 | `invoices` | `id` | Invoice records |
 | `assets` | `id` | Logo and signature Blobs |
-| `meta` | name | `currentInvoiceId`, `lastInvoiceNumber`, `printHintSeen` |
+| `meta` | name | `currentInvoiceId`, `lastInvoiceNumber`, `printHintSeen`, `savedClients` (§4.12) |
 
 localStorage: `invoicer:theme` only.
 
@@ -510,8 +524,9 @@ Behaviour:
 - **Persistent storage** is requested after the first successful save, not on load, because Firefox may ask the person.
 - **Images:** stored as Blobs, shown through object URLs that are released when no longer used. They load with the invoice, before the sheet shows. Replacing or removing an image deletes the old Blob once the invoice without it has been saved; an undo keeps the removed image in memory and stores it again. When the app opens, images left behind by a visit that closed before saving are deleted too. Nothing is deleted while any stored invoice cannot be read, because its images cannot be told apart from unused ones. An invoice that refers to a missing or damaged image stops referring to it. When storage cannot be used, images are kept in memory like the rest of the invoice.
 - **New invoice:** the new invoice gets a new id. The previous record and its unused images are deleted once the undo window closes (the toast has timed out, been swiped away or replaced by another undo), and only after the new invoice has been saved, so the app always has a current invoice to open. Until then the previous invoice and its images are also kept in memory, so the undo works even if another tab cleared them. Undo deletes the invoice New started and any image only it used. If the page closes while the undo is on offer, the next visit deletes the previous record: at startup, readable invoices other than the current one are deleted. A record that cannot be read is never deleted.
+- **Saved clients** are one validated list under `savedClients` in `meta`, not a store of their own, so adding them needed no database upgrade. A list that fails validation is read as empty and left as it is until the next change.
 - **Schema changes:** every stored record carries `schemaVersion`. Each change adds a migration step (`domain/migrations.ts`) and a test with a fixture of the old shape. `domain/fixtures/invoice-v1.ts` is a frozen version-1 record and is never edited.
-- **Backup file:** `{ app: 'invoicer', schemaVersion, invoice, assets: [{ id, mime, dataUrl }] }`, validated on import and run through the same migrations. Only the images the invoice uses are included. On import, each image's type is read from its bytes and it is checked and sized again like a picked logo; an image that is missing or unusable is left off and the confirmation says so. The invoice and its images get new ids, so an import never collides with what is stored, even when the same file is imported twice. A file over 30 MB, from a newer version of the app, or damaged is refused. The replaced invoice is kept for undo and deleted like New's (above).
+- **Backup file:** `{ app: 'invoicer', schemaVersion, invoice, assets: [{ id, mime, dataUrl }], clients }`, validated on import and run through the same migrations. `clients` (the saved clients, §4.12) came after v1 and is optional when read, so an older backup imports with none; an older copy of the app ignores it. Only the images the invoice uses are included. On import, each image's type is read from its bytes and it is checked and sized again like a picked logo; an image that is missing or unusable is left off and the confirmation says so. The invoice and its images get new ids, so an import never collides with what is stored, even when the same file is imported twice. A file over 30 MB, from a newer version of the app, or damaged is refused. The replaced invoice is kept for undo and deleted like New's (above).
 
 ### 5.4 Ready for multiple invoices later
 
@@ -580,11 +595,11 @@ src/
   App.vue
   domain/         invoice.ts  money.ts  currency.ts  gst.ts  totals.ts  payments.ts
                   numbering.ts  dates.ts  defaults.ts  checklist.ts  lines.ts  summary.ts  page.ts
-                  images.ts  pagination.ts  fileName.ts  color.ts  templates.ts  backup.ts
+                  images.ts  pagination.ts  fileName.ts  color.ts  templates.ts  backup.ts  clients.ts
                   schema.ts  migrations.ts  example.ts  ids.ts  test-fixtures.ts
                   fixtures/       frozen records of each stored schema version
   storage/        db.ts  meta.ts  invoiceRepository.ts  assetRepository.ts  prefs.ts  tabSync.ts
-  stores/         invoice.ts  assets.ts  ui.ts    (ui: panels, Edit / Preview, dialogs and the undo toast)
+  stores/         invoice.ts  assets.ts  clients.ts  ui.ts    (ui: panels, Edit / Preview, dialogs and the undo toast)
   composables/    useAutosave.ts  usePagination.ts  usePdfFile.ts  useShare.ts  usePrint.ts
                   useTheme.ts  useShortcuts.ts  useSortableRows.ts  useAppUpdate.ts
                   useMediaQuery.ts  useNumericText.ts  useSoftKeyboard.ts  usePageStyle.ts
@@ -596,7 +611,7 @@ src/
                   ThemeMenu  ThemeRadioItems  BackupDialogs  SignaturePad  ShortcutsDialog
                   settings/   CurrencySettings  GstSettings  DiscountSettings  ServiceChargeSettings
                               ExtraChargesSettings  AppearanceSettings
-    paper/        InvoicePaper  PagedInvoice  PageMeasure  PagePreview  PartyBlock  LogoSlot  InvoiceMeta  ItemsTable  ItemRow
+    paper/        InvoicePaper  PagedInvoice  PageMeasure  PagePreview  PartyBlock  ClientPicker  LogoSlot  InvoiceMeta  ItemsTable  ItemRow
                   TotalsBlock  PaymentsBlock  NotesBlock  SignatureBlock  PaidStamp
                   SheetArticle  TemplateSheet
                   templates/  ClassicTemplate  ModernTemplate  MinimalTemplate
@@ -644,6 +659,12 @@ Each phase ends with typecheck, lint and tests passing, a check in a real browse
 | 9 | Reorder + polish | Drag-and-drop rows, keyboard shortcuts, accessibility pass, motion, empty and error states, multi-tab handling, cross-browser print pass, full pass on an Android phone | Rows reorder by touch, mouse and keyboard; accessibility scan shows no serious issues (*done 2026-12-03*: checked in Chrome at phone, tablet and desktop size, in WebKit for print and reordering, and by the axe scan, which finds nothing serious; and **checked by hand on an Android phone**, from the test build: dragging a line by its grip, Move up / Move down, two tabs open on the invoice, the blank-invoice note, Save PDF and Share, and TalkBack reading out a moved line) |
 | 10 | Offline + deploy | Service worker, manifest, icons, update toast, GitHub Actions workflow, production check on `invoicer.shujau.dev` | App loads and works with the network off; install works, and from the installed app on an Android phone a PDF saves, opens and shares as in Phase 5; the workflow deploys; acceptance checklist in §8 fully ticked (*built 2026-12-03*: offline loading, editing and PDF export, and the update toast, checked by test in Chrome at phone and desktop size; Chrome reports the app installable. *Done 2026-12-03*: released by the workflow; custom domain and HTTPS set; **checked by hand on an Android phone** on the live site, installed app included, and in desktop Safari, Firefox and Edge) |
 
+After v1:
+
+| # | Phase | Delivers | Done when |
+| --- | --- | --- | --- |
+| 11 | Saved clients | §4.12: clients saved on export, Choose client, remove with undo, the list in the backup | Choosing, replacing (with undo), removing (with undo) and the backup round trip work at phone and desktop size, and the list survives a reload (*built 2026-12-03*: checked by test in Chrome at phone and desktop size; waiting for the check on an Android phone) |
+
 **Two things to prove first in Phase 5, before building the rest of it:**
 
 1. **Saving a PDF on Android.** A short trial on a real Android phone, in Chrome and from the app installed to the home screen: capture a page with a logo, the stamp and the accent colour; build the PDF; save it; open it; send it through WhatsApp. The trial picks the capture library (`html2canvas-pro` or `modern-screenshot`), settles the resolution and measures the file size. This is the riskiest part of the project and the one part that cannot be checked from a computer, so it needs you or the client with a phone. The trial page is published for this (§5.6), so the phone only needs a link. If neither library is reliable, I stop and bring the options back to you.
@@ -683,7 +704,7 @@ Each phase ends with typecheck, lint and tests passing, a check in a real browse
 - iPhone: testing and any fixes it needs.
 - Selectable, searchable text in the PDF saved from a phone (means drawing each template a second time with a PDF library).
 - Invoice list and history; duplicate an invoice.
-- Saved clients and saved line items.
+- Saved line items.
 - GST-inclusive price entry; several GST rates on one invoice.
 - Receipts, credit notes and debit notes.
 - More currencies.
@@ -698,6 +719,7 @@ None. Everything raised so far has been answered.
 What is needed from you, and when:
 
 - *Done:* the Save PDF trial (§7), the Phase 5, Phase 8 and Phase 9 phone checks, the Cloudflare DNS record and the domain verification (§5.6), and the Phase 10 release: the custom domain with HTTPS, the check on an Android phone from the installed app, and desktop Safari, Firefox and Edge (2026-12-03).
+- **Saved clients (Phase 11), on an Android phone, once released:** save a PDF for a client, start a new invoice, fill the client in with Choose client, and remove one with Undo.
 - *Done 2026-12-03, from the first release after v1:* the open app showed **Update now**, and updating kept the invoice; the signature moving to a new page with the part above it (§5.5) was **checked by hand on an Android phone**.
 
 ---

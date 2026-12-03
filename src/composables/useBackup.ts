@@ -3,6 +3,7 @@ import { MAX_BACKUP_BYTES, parseBackup, withNewIds, type BackupProblem } from '@
 import { todayIso } from '@/domain/dates'
 import { dropMissingImages } from '@/domain/images'
 import type { HeldImage } from '@/stores/assets'
+import { useClientsStore } from '@/stores/clients'
 import { useInvoiceStore } from '@/stores/invoice'
 import { useUiStore, type BackupDialog } from '@/stores/ui'
 import { prepareImage } from './useImageFile'
@@ -43,19 +44,21 @@ function pickFile(accept: string): Promise<File | null> {
 }
 
 /**
- * Backup and example data (PLAN.md §4.10): Download backup saves the invoice and its
- * images as one .json file. Import backup checks a file as strictly as stored data, then
+ * Backup and example data (PLAN.md §4.10): Download backup saves the invoice, its
+ * images and the saved clients as one .json file. Import backup checks a file as strictly as stored data, then
  * asks before it replaces the invoice; Load example does not ask. Both can be undone
  * like New, and the replaced invoice is deleted once the undo is no longer on offer.
  */
 export function useBackup() {
   const store = useInvoiceStore()
+  const clients = useClientsStore()
   const ui = useUiStore()
   const { offerSwapUndo } = useSwapUndo()
 
   async function downloadBackup(): Promise<void> {
     try {
-      const file = await store.backupFile()
+      await clients.load()
+      const file = await store.backupFile(clients.clients)
       const blob = new Blob([JSON.stringify(file)], { type: 'application/json' })
       downloadFile(blob, backupFileName(store.invoice, todayIso()))
     } catch (error) {
@@ -102,6 +105,7 @@ export function useBackup() {
       invoice: renamed.invoice,
       images: renamed.images,
       skippedImages: parsed.skippedImages + unusable.size,
+      clients: parsed.clients,
     }
   }
 
@@ -115,7 +119,9 @@ export function useBackup() {
     if (pending?.kind !== 'confirm') return
     ui.backupDialog = null
     const { replaced, result } = await store.importInvoice(pending.invoice, pending.images)
-    offerSwapUndo('Backup imported', replaced)
+    // Only clients not saved yet are added, so the undo takes exactly those away again.
+    const added = await clients.addFromBackup(pending.clients)
+    offerSwapUndo('Backup imported', replaced, () => void clients.removeMany(added))
     if (result !== 'ok') {
       ui.backupDialog = problem(
         'Images not saved',

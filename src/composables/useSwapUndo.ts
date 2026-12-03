@@ -31,8 +31,13 @@ export function useSwapUndo() {
     }
   }
 
-  function offerSwapUndo(message: string, replaced: ReplacedInvoice): void {
-    ui.offerUndo(message, () => void undo(replaced), {
+  /** `alsoUndo` takes back anything else the swap changed, such as clients a backup added. */
+  function offerSwapUndo(message: string, replaced: ReplacedInvoice, alsoUndo?: () => void): void {
+    const undoAll = () => {
+      alsoUndo?.()
+      void undo(replaced)
+    }
+    ui.offerUndo(message, undoAll, {
       durationMs: NEW_INVOICE_UNDO_MS,
       onExpire: () => void store.discardPreviousInvoice(replaced),
     })

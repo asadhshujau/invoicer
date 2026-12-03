@@ -27,6 +27,7 @@ import { useShortcuts } from '@/composables/useShortcuts'
 import { useKeepFieldAboveKeyboard } from '@/composables/useSoftKeyboard'
 import { useTabSync } from '@/composables/useTabSync'
 import { useTheme } from '@/composables/useTheme'
+import { useClientsStore } from '@/stores/clients'
 import { useInvoiceStore } from '@/stores/invoice'
 import { useUiStore } from '@/stores/ui'
 
@@ -36,6 +37,7 @@ const store = useInvoiceStore()
 const ui = useUiStore()
 useTheme()
 void store.load()
+void useClientsStore().load()
 void ui.loadPrintHint()
 useAutosave()
 // Another tab's save is loaded here before this tab is edited again (PLAN.md §4.11).

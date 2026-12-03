@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef, toRaw } from 'vue'
 import { buildBackup, type BackupFile } from '@/domain/backup'
+import { clientDetails, type ClientDetails, type SavedClient } from '@/domain/clients'
 import { dueDateForTerms, isIsoDate, todayIso } from '@/domain/dates'
 import {
   createBlankInvoice,
@@ -341,6 +342,16 @@ export const useInvoiceStore = defineStore('invoice', () => {
 
   function updateParty(side: PartySide, patch: PartyPatch): void {
     change((draft) => Object.assign(draft[side], patch))
+  }
+
+  /**
+   * Fills Bill to with a saved client's details, replacing what was there (PLAN.md
+   * §4.12). Returns the details it replaced, so the change can be undone with this again.
+   */
+  function fillClient(details: ClientDetails): ClientDetails {
+    const previous = clientDetails(invoice.value.to)
+    change((draft) => Object.assign(draft.to, clientDetails(details)))
+    return previous
   }
 
   /** Sets the invoice date; a payment-terms preset moves the due date with it. */
@@ -833,8 +844,8 @@ export const useInvoiceStore = defineStore('invoice', () => {
     return swapIn(createExampleInvoice({ number: invoice.value.number }))
   }
 
-  /** The backup file of this invoice and its images (PLAN.md §5.3). */
-  async function backupFile(): Promise<BackupFile> {
+  /** The backup file of this invoice and its images, and the saved clients (PLAN.md §5.3). */
+  async function backupFile(clients: readonly SavedClient[] = []): Promise<BackupFile> {
     const current = snapshot()
     const held = referencedAssetIds(current).flatMap((id) => assets.hold(id) ?? [])
     const images = await Promise.all(
@@ -844,7 +855,7 @@ export const useInvoiceStore = defineStore('invoice', () => {
         bytes: new Uint8Array(await image.blob.arrayBuffer()),
       })),
     )
-    return buildBackup(current, images)
+    return buildBackup(current, images, clients)
   }
 
   /**
@@ -930,6 +941,7 @@ export const useInvoiceStore = defineStore('invoice', () => {
     refresh,
     updateDetails,
     updateParty,
+    fillClient,
     setIssueDate,
     setPaymentTerms,
     setDueDate,

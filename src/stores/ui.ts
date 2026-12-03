@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import type { HeldImage } from './assets'
 import { ref, shallowRef } from 'vue'
 import type { ChecklistField } from '@/domain/checklist'
+import type { ClientDetails } from '@/domain/clients'
 import type { Invoice } from '@/domain/invoice'
 import { getMeta, setMeta } from '@/storage/meta'
 import { readThemePreference, writeThemePreference, type ThemePreference } from '@/storage/prefs'
@@ -31,7 +32,14 @@ export interface UndoToast {
  * why a file could not be used (or a backup made).
  */
 export type BackupDialog =
-  | { kind: 'confirm'; invoice: Invoice; images: HeldImage[]; skippedImages: number }
+  | {
+      kind: 'confirm'
+      invoice: Invoice
+      images: HeldImage[]
+      skippedImages: number
+      /** The backup's saved clients, added to the list unless already there. */
+      clients: ClientDetails[]
+    }
   | { kind: 'problem'; title: string; message: string }
 
 export interface UndoOptions {

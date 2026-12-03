@@ -12,6 +12,7 @@ import { canShareFiles, downloadFile, shareFile } from '@/composables/useShare'
 import { exportFileName } from '@/domain/fileName'
 import { isBlankInvoice } from '@/domain/lines'
 import { PAGE_SIZES } from '@/domain/page'
+import { useClientsStore } from '@/stores/clients'
 import { useInvoiceStore } from '@/stores/invoice'
 import { useUiStore } from '@/stores/ui'
 
@@ -19,8 +20,10 @@ import { useUiStore } from '@/stores/ui'
 // made on the device, then offers Save and, where the browser can share files, Share.
 // Share must start from a direct tap, so it is enabled only once the file is ready.
 // The pages are captured from an unscaled copy of the paged view, out of sight.
+// Saving or sharing the file remembers the client on it (PLAN.md §4.12).
 const ui = useUiStore()
 const store = useInvoiceStore()
+const clients = useClientsStore()
 const pagination = usePagination()
 const isDesktop = useIsDesktop()
 const pageStyle = usePageStyle()
@@ -113,6 +116,7 @@ async function build(): Promise<void> {
 function save(): void {
   if (!file.value) return
   downloadFile(file.value, file.value.name)
+  void clients.remember(store.invoice.to)
   notice.value = isDesktop.value
     ? 'Downloaded. Look for it in your Downloads folder.'
     : 'Saved. Look for it in your Downloads.'
@@ -122,6 +126,7 @@ async function share(): Promise<void> {
   if (!file.value) return
   notice.value = ''
   const result = await shareFile(file.value, fileName.value.replace(/\.pdf$/, ''))
+  if (result === 'shared') void clients.remember(store.invoice.to)
   if (result === 'failed') {
     notice.value = 'Sharing didn’t work. Save the file instead, then attach it from your Downloads.'
   }
