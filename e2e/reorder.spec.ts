@@ -170,7 +170,7 @@ test.describe('on a computer', () => {
     await expect.poll(() => order(page).then((values) => values.length)).toBe(2)
 
     // From outside the lines, the line goes at the end.
-    await page.getByRole('heading', { name: 'Invoicer' }).click()
+    await page.getByRole('heading', { name: 'Invoicer', exact: true }).click()
     await page.keyboard.press(`${mod}+Enter`)
     await expect.poll(() => order(page).then((values) => values.length)).toBe(3)
     await expect(sheet(page).getByLabel('Description, line 3')).toBeFocused()

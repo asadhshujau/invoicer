@@ -1,11 +1,13 @@
 # Invoicer — Implementation Plan
 
 **Status:** v1 released 2026-12-03 at `https://invoicer.shujau.dev`.
-**Last updated:** 2026-12-03 (revision 24)
+**Last updated:** 2026-12-03 (revision 25)
 **Repository:** `git@github.com:asadhshujau/invoicer.git`
 **Site:** `https://invoicer.shujau.dev` (GitHub Pages, DNS on Cloudflare)
 
 A beautiful, local-first invoice maker. No login, no server. The invoice sheet on screen is the editor and is also exactly what gets exported to PDF.
+
+Revision 25 changes: a **responsibility line** says the person making an invoice is responsible for it, and that the app's makers accept none for false or misleading invoices. It shows in a notice above the invoice that can be dismissed but comes back on every load, and permanently at the foot of the settings under **About Invoicer**. In the app only, never on the invoice, as you decided on 2026-12-03 (§2, §4.11).
 
 Revision 24 changes: **saved items** and the **invoice list** are added after v1, as you decided on 2026-12-03. Saved items: an invoice's lines are saved automatically when a PDF is saved or printed; **Add saved item** beside Add line opens a searchable list; the backup includes them (§2, §4.13). The invoice list: every invoice is kept; **Invoices** in the top bar opens a list to open, duplicate or delete one (no router: a bottom sheet); the **backup holds every invoice** and an import adds only the ones not here yet (§2, §4.14). Because invoices are now kept, New no longer deletes the previous one, so its **Download a backup first** link is gone; New numbers from the newest invoice and skips numbers in use; Load example opens the sample as a new invoice; and Import backup adds instead of replacing (§4.8, §4.10, §5.3, §5.4).
 
@@ -98,6 +100,7 @@ Revision 5 changes: English only (all Dhivehi-related decisions removed). Androi
 | Extras in v1 | Accent colour + templates, backup file export/import, signature, dark mode, partial payments, drag-and-drop row reordering, offline / installable app. |
 | Small extras in v1 | Auto-numbering, payment-terms presets, undo on destructive actions, keyboard shortcuts. |
 | Saved clients | Added after v1 (2026-12-03). A client is **saved automatically when a PDF is saved or printed**; **Choose client** beside Bill to opens the list, to fill a client in or remove one; the **backup includes the list** (§4.12). |
+| Responsibility line | Added after v1 (2026-12-03), since the app cannot tell how invoices are used. **Above the invoice**, in a notice that can be dismissed but **comes back on every load**, and **permanently at the foot of the settings** (About Invoicer). **Never on the invoice** or the PDF (§4.11). |
 | Invoice list | Added after v1 (2026-12-03). **Every invoice is kept.** **Invoices** in the top bar (phone) and toolbar (computer) opens a list in a bottom sheet, to open, duplicate or delete one; no router or new dependency. The **backup holds every invoice**; importing adds the ones not here yet and never overwrites (§4.14). |
 | Saved items | Added after v1 (2026-12-03). An invoice's lines are **saved automatically when a PDF is saved or printed**; **Add saved item** beside Add line opens a list with a search box, to add one as a line or remove one; the **backup includes the list** (§4.13). |
 
@@ -394,6 +397,7 @@ Choosing **New** opens a confirm dialog:
 - **Storage unavailable.** If IndexedDB cannot be used (some private modes, full storage), the app keeps working in memory and shows a clear, non-blocking notice that changes will not be kept.
 - **Money correctness.** No floating-point money math; see §5.2.
 - **Privacy.** No analytics, no remote fonts, no third-party requests. Stated in the app: "Your data stays in this browser."
+- **Who answers for an invoice.** "You are responsible for what your invoices say and how you use them. Invoicer doesn't check invoices against tax or other rules, and its makers accept no responsibility for invoices that are false or misleading, or used to deceive anyone." It shows above the invoice (in Edit and Preview) in a notice with a **Dismiss** button; dismissing is never stored, so it is back the next time the app loads. It is also always at the foot of the settings, under **About Invoicer**, with "Your invoices stay in this browser. Nothing is sent anywhere." It is part of the app only and never appears on the sheet, the PDF or the print view. It is plain wording, not legal advice, and does not describe the app as tax-compliant.
 - **Accessibility.** Full keyboard operation, visible focus, labelled controls, reduced-motion support, WCAG AA contrast in both themes. Every field on the sheet is at least 24 px tall (WCAG 2.2's smallest target), 44 px on touch. An axe-core scan against WCAG 2.2 A and AA runs in the end-to-end tests over every state (blank, filled, settings, menus, dialogs, Preview, the export sheet, the toast), at phone size and on a computer, in light and dark; it must find nothing serious or critical. Tab reaches every group of choices in the settings, including the colour swatches.
 - **Multi-page invoices** and **page size** (covered above).
 
@@ -645,7 +649,8 @@ src/
     app/          AppBar  BottomActionBar  SettingsPanel  GstChecklist  NewInvoiceDialog
                   ExportSheet  PrintDialogs  SaveIndicator  PaidButton  OverflowMenu  UpdateToast  UndoToast
                   ThemeMenu  ThemeRadioItems  BackupDialogs  SignaturePad  ShortcutsDialog  InvoicesSheet
-                  settings/   CurrencySettings  GstSettings  DiscountSettings  ServiceChargeSettings
+                  ResponsibilityNotice  StorageNotice  responsibility.ts
+                  settings/   CurrencySettings  GstSettings  DiscountSettings  ServiceChargeSettings  AboutSettings
                               ExtraChargesSettings  AppearanceSettings
     paper/        InvoicePaper  PagedInvoice  PageMeasure  PagePreview  PartyBlock  ClientPicker  ItemPicker  SavedListSheet  LogoSlot  InvoiceMeta  ItemsTable  ItemRow
                   TotalsBlock  PaymentsBlock  NotesBlock  SignatureBlock  PaidStamp

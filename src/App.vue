@@ -9,6 +9,7 @@ import NewInvoiceDialog from '@/components/app/NewInvoiceDialog.vue'
 import PrintDialogs from '@/components/app/PrintDialogs.vue'
 import SettingsPanel from '@/components/app/SettingsPanel.vue'
 import ShortcutsDialog from '@/components/app/ShortcutsDialog.vue'
+import ResponsibilityNotice from '@/components/app/ResponsibilityNotice.vue'
 import StorageNotice from '@/components/app/StorageNotice.vue'
 import UndoToast from '@/components/app/UndoToast.vue'
 import UpdateToast from '@/components/app/UpdateToast.vue'
@@ -81,10 +82,12 @@ watch(isDesktop, (desktop) => {
 
     <div class="flex flex-1">
       <main
-        class="min-w-0 flex-1 px-3 pt-4 pr-[max(0.75rem,env(safe-area-inset-right))] pb-[calc(6rem+env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] sm:px-6 sm:pt-6 lg:px-8 lg:pt-8 lg:pb-12"
+        tabindex="-1"
+        class="min-w-0 flex-1 px-3 pt-4 pr-[max(0.75rem,env(safe-area-inset-right))] pb-[calc(6rem+env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] outline-none sm:px-6 sm:pt-6 lg:px-8 lg:pt-8 lg:pb-12"
       >
         <div class="mx-auto w-full max-w-(--page-width)" :style="pageStyle">
           <template v-if="store.ready">
+            <ResponsibilityNotice />
             <StorageNotice />
             <PagePreview v-if="ui.view === 'preview'" />
             <!-- Kept, not rebuilt, while previewing, so a half-typed field is not lost. -->

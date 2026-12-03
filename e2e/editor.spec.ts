@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { openWith } from './helpers'
 
 // The sheet editor (Phase 3): an invoice typed in on the sheet, at phone size first,
 // survives a reload. Runs in the phone and desktop projects.
@@ -223,4 +224,38 @@ test.describe('on a phone', () => {
     await page.mouse.up()
     await expect(settings).toBeHidden()
   })
+})
+
+test('the settings end with who answers for an invoice, which is never on the sheet', async ({
+  page,
+  isMobile,
+}) => {
+  await openWith(page)
+  const settings = await openSettings(page, isMobile)
+  const about = settings.getByTestId('about')
+  await about.scrollIntoViewIfNeeded()
+  await expect(about).toContainText('You are responsible for what your invoices say')
+  await expect(about).toContainText('accept no responsibility for invoices that are false')
+  await expect(page.getByTestId('sheet')).not.toContainText('responsible')
+  // Nor in the pages the PDF and print view are made from.
+  const inPages = await page.evaluate(() =>
+    [...document.querySelectorAll('[data-paged]')].some((pages) =>
+      pages.textContent?.includes('responsible'),
+    ),
+  )
+  expect(inPages).toBe(false)
+})
+
+test('a notice above the invoice says who answers for it, and returns on every load', async ({
+  page,
+}) => {
+  await openWith(page)
+  const notice = page.getByRole('region', { name: 'Your responsibility' })
+  await expect(notice).toContainText('You are responsible for what your invoices say')
+  await notice.getByRole('button', { name: 'Dismiss' }).click()
+  await expect(notice).toHaveCount(0)
+  await expect(page.getByRole('main')).toBeFocused()
+  await page.reload()
+  await expect(notice).toBeVisible()
+  await expect(page.getByTestId('sheet')).not.toContainText('responsible')
 })

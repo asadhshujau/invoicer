@@ -6,6 +6,7 @@ import type { PageSize } from '@/domain/invoice'
 import { PAGE_SIZES } from '@/domain/page'
 import { useInvoiceStore } from '@/stores/invoice'
 import GstChecklist from './GstChecklist.vue'
+import AboutSettings from './settings/AboutSettings.vue'
 import AppearanceSettings from './settings/AppearanceSettings.vue'
 import CurrencySettings from './settings/CurrencySettings.vue'
 import DiscountSettings from './settings/DiscountSettings.vue'
@@ -13,7 +14,8 @@ import ExtraChargesSettings from './settings/ExtraChargesSettings.vue'
 import GstSettings from './settings/GstSettings.vue'
 import ServiceChargeSettings from './settings/ServiceChargeSettings.vue'
 
-// The invoice's settings, in the order the totals are worked out, then the page. Shown
+// The invoice's settings, in the order the totals are worked out, then the page, and last
+// a word about the app (where data is kept, and who answers for an invoice). Shown
 // in the bottom sheet on phones and tablets and in the side panel on computers.
 const store = useInvoiceStore()
 
@@ -50,5 +52,6 @@ const pageSizeId = useId()
 
     <GstChecklist />
     <AppearanceSettings />
+    <AboutSettings />
   </div>
 </template>
