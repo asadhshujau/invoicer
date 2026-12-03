@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef, toRaw } from 'vue'
-import { buildBackup, type BackupFile } from '@/domain/backup'
-import { clientDetails, type ClientDetails, type SavedClient } from '@/domain/clients'
+import { buildBackup, type BackupFile, type SavedLists } from '@/domain/backup'
+import { clientDetails, type ClientDetails } from '@/domain/clients'
 import { dueDateForTerms, isIsoDate, todayIso } from '@/domain/dates'
 import {
   createBlankInvoice,
@@ -39,6 +39,7 @@ import { duplicateLineItem, isBlankLine, lineFitsLimits } from '@/domain/lines'
 import { nextInvoiceNumber } from '@/domain/numbering'
 import { createPayment, hasSettlingPayment, markAsPaid as settle } from '@/domain/payments'
 import { computeTotals } from '@/domain/totals'
+import { itemAsLinePatch, type ItemDetails } from '@/domain/savedItems'
 import { sameInvoice } from '@/domain/schema'
 import { requestPersistentStorage } from '@/storage/db'
 import {
@@ -541,6 +542,26 @@ export const useInvoiceStore = defineStore('invoice', () => {
   }
 
   /**
+   * Adds a saved item as a line (PLAN.md §4.13), filling in the last line when nobody has
+   * typed into it, else as a new line at the end. The quantity is the line's own (1 for a
+   * new one). Returns the line's id, or null when there is no room for another line.
+   */
+  function addSavedItem(item: ItemDetails): string | null {
+    const last = invoice.value.items.at(-1)
+    const target = last && isBlankLine(last) ? last : null
+    if (!target && !canAddLine.value) return null
+    const line = target ?? createLineItem()
+    if (!lineFitsLimits(line.quantityMilli, item.unitPriceMinor)) return null
+    change((draft) => {
+      const patch = itemAsLinePatch(item)
+      const existing = draft.items.find((candidate) => candidate.id === line.id)
+      if (existing) Object.assign(existing, patch)
+      else draft.items.push({ ...line, ...patch })
+    })
+    return line.id
+  }
+
+  /**
    * Changes a line. A quantity and price that would break LIMITS are refused, because
    * the invoice could not be stored. Returns whether the change was made.
    */
@@ -844,8 +865,8 @@ export const useInvoiceStore = defineStore('invoice', () => {
     return swapIn(createExampleInvoice({ number: invoice.value.number }))
   }
 
-  /** The backup file of this invoice and its images, and the saved clients (PLAN.md §5.3). */
-  async function backupFile(clients: readonly SavedClient[] = []): Promise<BackupFile> {
+  /** The backup file of this invoice and its images, and the saved lists (PLAN.md §5.3). */
+  async function backupFile(saved: SavedLists = {}): Promise<BackupFile> {
     const current = snapshot()
     const held = referencedAssetIds(current).flatMap((id) => assets.hold(id) ?? [])
     const images = await Promise.all(
@@ -855,7 +876,7 @@ export const useInvoiceStore = defineStore('invoice', () => {
         bytes: new Uint8Array(await image.blob.arrayBuffer()),
       })),
     )
-    return buildBackup(current, images, clients)
+    return buildBackup(current, images, saved)
   }
 
   /**
@@ -967,6 +988,7 @@ export const useInvoiceStore = defineStore('invoice', () => {
     setGst,
     setGstRate,
     addLine,
+    addSavedItem,
     updateLine,
     duplicateLine,
     moveLine,

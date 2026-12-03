@@ -1,5 +1,4 @@
 import { defineStore } from 'pinia'
-import { shallowRef } from 'vue'
 import {
   addMissingClients,
   removeClient,
@@ -10,56 +9,18 @@ import {
   type SavedClient,
 } from '@/domain/clients'
 import { getMeta, setMeta } from '@/storage/meta'
+import { createSavedList } from './savedList'
 
-/**
- * Saved clients (PLAN.md §4.12). Each change reads the stored list first and writes the
- * result straight away, one change at a time, so a client saved in another tab is never
- * lost. When storage cannot be used, the list is kept in memory, like the invoice.
- */
+/** Saved clients (PLAN.md §4.12), kept as createSavedList describes. */
 export const useClientsStore = defineStore('clients', () => {
-  const clients = shallowRef<readonly SavedClient[]>([])
-  let canPersist = true
-  let queue: Promise<unknown> = Promise.resolve()
-
-  async function read(): Promise<readonly SavedClient[]> {
-    if (!canPersist) return clients.value
-    try {
-      return (await getMeta('savedClients')) ?? []
-    } catch (error) {
-      console.error('Saved clients could not be read', error)
-      canPersist = false
-      return clients.value
-    }
-  }
-
-  /** One change after another, each on the list as stored. */
-  function change<T>(
-    recipe: (list: readonly SavedClient[]) => { list: readonly SavedClient[]; result: T },
-  ): Promise<T> {
-    const run = queue.then(async () => {
-      const current = await read()
-      const { list, result } = recipe(current)
-      clients.value = list
-      if (canPersist && list !== current) {
-        try {
-          await setMeta(
-            'savedClients',
-            list.map((client) => ({ ...client })),
-          )
-        } catch (error) {
-          console.error('Saved clients could not be stored', error)
-        }
-      }
-      return result
-    })
-    queue = run.catch(() => undefined)
-    return run
-  }
-
-  /** Reads the stored list, as on opening the app or the list (another tab may have changed it). */
-  function load(): Promise<void> {
-    return change((list) => ({ list, result: undefined }))
-  }
+  const {
+    list: clients,
+    change,
+    load,
+  } = createSavedList<SavedClient>('Saved clients', {
+    read: () => getMeta('savedClients'),
+    write: (list) => setMeta('savedClients', list),
+  })
 
   /** Remembers the client of an invoice that was just saved or printed. */
   function remember(party: ClientDetails): Promise<void> {

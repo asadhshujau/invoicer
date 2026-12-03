@@ -1,11 +1,13 @@
 # Invoicer — Implementation Plan
 
 **Status:** v1 released 2026-12-03 at `https://invoicer.shujau.dev`.
-**Last updated:** 2026-12-03 (revision 23)
+**Last updated:** 2026-12-03 (revision 24)
 **Repository:** `git@github.com:asadhshujau/invoicer.git`
 **Site:** `https://invoicer.shujau.dev` (GitHub Pages, DNS on Cloudflare)
 
 A beautiful, local-first invoice maker. No login, no server. The invoice sheet on screen is the editor and is also exactly what gets exported to PDF.
+
+Revision 24 changes: **saved items** and the **invoice list** are added after v1, as you decided on 2026-12-03. Saved items: an invoice's lines are saved automatically when a PDF is saved or printed; **Add saved item** beside Add line opens a searchable list; the backup includes them (§2, §4.13). The invoice list follows in Phase 13.
 
 Revision 23 changes: v1 is released. You confirmed on 2026-12-03 that everything checks out on the live site, on an Android phone (the installed app included) and in desktop Safari, Firefox and Edge, so Phase 10 is done and the acceptance checklist is fully ticked (§7, §8, §10). What remains is seeing the update toast after the next release (§10).
 
@@ -96,6 +98,7 @@ Revision 5 changes: English only (all Dhivehi-related decisions removed). Androi
 | Extras in v1 | Accent colour + templates, backup file export/import, signature, dark mode, partial payments, drag-and-drop row reordering, offline / installable app. |
 | Small extras in v1 | Auto-numbering, payment-terms presets, undo on destructive actions, keyboard shortcuts. |
 | Saved clients | Added after v1 (2026-12-03). A client is **saved automatically when a PDF is saved or printed**; **Choose client** beside Bill to opens the list, to fill a client in or remove one; the **backup includes the list** (§4.12). |
+| Saved items | Added after v1 (2026-12-03). An invoice's lines are **saved automatically when a PDF is saved or printed**; **Add saved item** beside Add line opens a list with a search box, to add one as a line or remove one; the **backup includes the list** (§4.13). |
 
 ### My defaults — say the word if you want any changed
 
@@ -406,6 +409,19 @@ Added after v1, for people who invoice the same few clients again and again.
 - At most 200 clients are kept; beyond that, new ones are not added, but saved ones still update.
 - The list loads at startup and again each time it opens, so a client saved in another tab is there. Each change reads the stored list before writing it, one change at a time.
 
+### 4.13 Saved items
+
+Added after v1, for people who sell the same things again and again (the same books to the same shops).
+
+- **Saved without a step of its own**, like clients (§4.12): when a PDF is saved or shared, or the print view opens, every line with a description is saved: its description, details, unit price, GST treatment and the invoice's currency. The quantity is not kept, because it differs every time. A line whose description matches a saved item (ignoring case and extra spaces) updates it to the latest price and details instead of adding it twice; of two such lines on one invoice, the last wins.
+- **Add saved item** sits beside Add line while the list has anything in it, and is never printed. It opens a list (a bottom sheet), alphabetical, each item with its price and currency on the right and, under the description, the first line of its details and a GST treatment other than Standard.
+- **A search box** appears once there are seven or more items. It matches every word typed, in the description or details, ignoring case.
+- **Tapping an item** adds it as a line and closes the list: it fills in the last line when nobody has typed into it (a new invoice's empty line), or else adds a line at the end, with quantity 1. Focus goes to the line's quantity, the usual next thing to change. No undo is needed: Delete line has one.
+- **The price is copied as saved**, never converted (§4.5): an item saved on an MVR invoice adds 250.00 to a USD one too. The list shows each price with its currency so this is plain.
+- **Removing** works as for clients: the bin, with Undo in the item's place until the list closes. A removed item comes back the next time a PDF is saved with it.
+- **Backup** includes the list, imported the same way as clients: only items not saved yet are added, and the import's Undo takes them away again.
+- At most 500 items are kept; beyond that, new ones are not added, but saved ones still update. The list is stored and kept up to date across tabs as clients are.
+
 ---
 
 ## 5. Architecture
@@ -507,7 +523,7 @@ IndexedDB database `invoicer`, version 1:
 | --- | --- | --- |
 | `invoices` | `id` | Invoice records |
 | `assets` | `id` | Logo and signature Blobs |
-| `meta` | name | `currentInvoiceId`, `lastInvoiceNumber`, `printHintSeen`, `savedClients` (§4.12) |
+| `meta` | name | `currentInvoiceId`, `lastInvoiceNumber`, `printHintSeen`, `savedClients` (§4.12), `savedItems` (§4.13) |
 
 localStorage: `invoicer:theme` only.
 
@@ -524,9 +540,9 @@ Behaviour:
 - **Persistent storage** is requested after the first successful save, not on load, because Firefox may ask the person.
 - **Images:** stored as Blobs, shown through object URLs that are released when no longer used. They load with the invoice, before the sheet shows. Replacing or removing an image deletes the old Blob once the invoice without it has been saved; an undo keeps the removed image in memory and stores it again. When the app opens, images left behind by a visit that closed before saving are deleted too. Nothing is deleted while any stored invoice cannot be read, because its images cannot be told apart from unused ones. An invoice that refers to a missing or damaged image stops referring to it. When storage cannot be used, images are kept in memory like the rest of the invoice.
 - **New invoice:** the new invoice gets a new id. The previous record and its unused images are deleted once the undo window closes (the toast has timed out, been swiped away or replaced by another undo), and only after the new invoice has been saved, so the app always has a current invoice to open. Until then the previous invoice and its images are also kept in memory, so the undo works even if another tab cleared them. Undo deletes the invoice New started and any image only it used. If the page closes while the undo is on offer, the next visit deletes the previous record: at startup, readable invoices other than the current one are deleted. A record that cannot be read is never deleted.
-- **Saved clients** are one validated list under `savedClients` in `meta`, not a store of their own, so adding them needed no database upgrade. A list that fails validation is read as empty and left as it is until the next change.
+- **Saved clients and saved items** are each one validated list in `meta` (`savedClients`, `savedItems`), not stores of their own, so adding them needed no database upgrade. A list that fails validation is read as empty and left as it is until the next change. The rules they share (matching by name, sorting, the limit, restoring, adding from a backup) are in `domain/savedList.ts`, and the storage queue in `stores/savedList.ts`.
 - **Schema changes:** every stored record carries `schemaVersion`. Each change adds a migration step (`domain/migrations.ts`) and a test with a fixture of the old shape. `domain/fixtures/invoice-v1.ts` is a frozen version-1 record and is never edited.
-- **Backup file:** `{ app: 'invoicer', schemaVersion, invoice, assets: [{ id, mime, dataUrl }], clients }`, validated on import and run through the same migrations. `clients` (the saved clients, §4.12) came after v1 and is optional when read, so an older backup imports with none; an older copy of the app ignores it. Only the images the invoice uses are included. On import, each image's type is read from its bytes and it is checked and sized again like a picked logo; an image that is missing or unusable is left off and the confirmation says so. The invoice and its images get new ids, so an import never collides with what is stored, even when the same file is imported twice. A file over 30 MB, from a newer version of the app, or damaged is refused. The replaced invoice is kept for undo and deleted like New's (above).
+- **Backup file:** `{ app: 'invoicer', schemaVersion, invoice, assets: [{ id, mime, dataUrl }], clients, items }`, validated on import and run through the same migrations. `clients` and `items` (the saved clients and items, §4.12, §4.13) came after v1 and are optional when read, so an older backup imports with none; an older copy of the app ignores them. Only the images the invoice uses are included. On import, each image's type is read from its bytes and it is checked and sized again like a picked logo; an image that is missing or unusable is left off and the confirmation says so. The invoice and its images get new ids, so an import never collides with what is stored, even when the same file is imported twice. A file over 30 MB, from a newer version of the app, or damaged is refused. The replaced invoice is kept for undo and deleted like New's (above).
 
 ### 5.4 Ready for multiple invoices later
 
@@ -595,23 +611,26 @@ src/
   App.vue
   domain/         invoice.ts  money.ts  currency.ts  gst.ts  totals.ts  payments.ts
                   numbering.ts  dates.ts  defaults.ts  checklist.ts  lines.ts  summary.ts  page.ts
-                  images.ts  pagination.ts  fileName.ts  color.ts  templates.ts  backup.ts  clients.ts
+                  images.ts  pagination.ts  fileName.ts  color.ts  templates.ts  backup.ts
+                  savedList.ts  clients.ts  savedItems.ts
                   schema.ts  migrations.ts  example.ts  ids.ts  test-fixtures.ts
                   fixtures/       frozen records of each stored schema version
   storage/        db.ts  meta.ts  invoiceRepository.ts  assetRepository.ts  prefs.ts  tabSync.ts
-  stores/         invoice.ts  assets.ts  clients.ts  ui.ts    (ui: panels, Edit / Preview, dialogs and the undo toast)
+  stores/         invoice.ts  assets.ts  savedList.ts  clients.ts  savedItems.ts
+                  ui.ts    (ui: panels, Edit / Preview, dialogs and the undo toast)
   composables/    useAutosave.ts  usePagination.ts  usePdfFile.ts  useShare.ts  usePrint.ts
                   useTheme.ts  useShortcuts.ts  useSortableRows.ts  useAppUpdate.ts
                   useMediaQuery.ts  useNumericText.ts  useSoftKeyboard.ts  usePageStyle.ts
                   useImageFile.ts  useSheetMode.ts  useExport.ts  useSheetColors.ts
                   useJumpToField.ts  useBackup.ts  useTabSync.ts  useSwapUndo.ts
+                  useRememberInvoice.ts
   components/
     app/          AppBar  BottomActionBar  SettingsPanel  GstChecklist  NewInvoiceDialog
                   ExportSheet  PrintDialogs  SaveIndicator  PaidButton  OverflowMenu  UpdateToast  UndoToast
                   ThemeMenu  ThemeRadioItems  BackupDialogs  SignaturePad  ShortcutsDialog
                   settings/   CurrencySettings  GstSettings  DiscountSettings  ServiceChargeSettings
                               ExtraChargesSettings  AppearanceSettings
-    paper/        InvoicePaper  PagedInvoice  PageMeasure  PagePreview  PartyBlock  ClientPicker  LogoSlot  InvoiceMeta  ItemsTable  ItemRow
+    paper/        InvoicePaper  PagedInvoice  PageMeasure  PagePreview  PartyBlock  ClientPicker  ItemPicker  SavedListSheet  LogoSlot  InvoiceMeta  ItemsTable  ItemRow
                   TotalsBlock  PaymentsBlock  NotesBlock  SignatureBlock  PaidStamp
                   SheetArticle  TemplateSheet
                   templates/  ClassicTemplate  ModernTemplate  MinimalTemplate
@@ -664,6 +683,7 @@ After v1:
 | # | Phase | Delivers | Done when |
 | --- | --- | --- | --- |
 | 11 | Saved clients | §4.12: clients saved on export, Choose client, remove with undo, the list in the backup | Choosing, replacing (with undo), removing (with undo) and the backup round trip work at phone and desktop size, and the list survives a reload (*done 2026-12-03*: checked by test in Chrome at phone and desktop size, and by hand on an Android phone) |
+| 12 | Saved items | §4.13: lines saved on export, Add saved item with search, remove with undo, the list in the backup | Adding to an empty and a filled invoice, searching, removing (with undo) and the backup round trip work at phone and desktop size, and the list survives a reload (*built 2026-12-03*: checked by test in Chrome at phone and desktop size; waiting for the check on an Android phone) |
 
 **Two things to prove first in Phase 5, before building the rest of it:**
 
@@ -704,7 +724,6 @@ After v1:
 - iPhone: testing and any fixes it needs.
 - Selectable, searchable text in the PDF saved from a phone (means drawing each template a second time with a PDF library).
 - Invoice list and history; duplicate an invoice.
-- Saved line items.
 - GST-inclusive price entry; several GST rates on one invoice.
 - Receipts, credit notes and debit notes.
 - More currencies.
@@ -717,6 +736,8 @@ After v1:
 None. Everything raised so far has been answered.
 
 What is needed from you, and when:
+
+- **Saved items (Phase 12), on an Android phone, once released:** save a PDF, start a new invoice, add a line with Add saved item, and remove one with Undo.
 
 - *Done:* the Save PDF trial (§7), the Phase 5, Phase 8 and Phase 9 phone checks, the Cloudflare DNS record and the domain verification (§5.6), and the Phase 10 release: the custom domain with HTTPS, the check on an Android phone from the installed app, and desktop Safari, Firefox and Edge (2026-12-03).
 - *Done 2026-12-03, from the first release after v1:* the open app showed **Update now**, and updating kept the invoice; the signature moving to a new page with the part above it (§5.5) was **checked by hand on an Android phone**.

@@ -8,6 +8,7 @@ import { useSortableRows } from '@/composables/useSortableRows'
 import { LIMITS } from '@/domain/invoice'
 import { useInvoiceStore } from '@/stores/invoice'
 import { useUiStore } from '@/stores/ui'
+import ItemPicker from './ItemPicker.vue'
 import ItemRow from './ItemRow.vue'
 
 // The line items: column headings (in a wide sheet), the rows, and "Add line".
@@ -31,6 +32,8 @@ const numbers = computed(
 const ui = useUiStore()
 
 const headingId = useId()
+const addButtonClass =
+  '-ml-[0.3em] inline-flex min-h-touch items-center gap-[0.4em] rounded-[0.25em] px-[0.3em] font-medium text-accent outline-none hover:ring-1 hover:ring-sheet-hover focus-visible:ring-2 focus-visible:ring-sheet-focus disabled:opacity-50 pointer-fine:min-h-0 pointer-fine:py-[0.2em]'
 const addButton = useTemplateRef<HTMLButtonElement>('addButton')
 const list = ref<HTMLElement | null>(null)
 
@@ -211,17 +214,19 @@ const motion = computed(() =>
       />
     </TransitionGroup>
 
-    <button
-      v-if="!paged"
-      ref="addButton"
-      type="button"
-      :disabled="!store.canAddLine"
-      class="mt-3 -ml-[0.3em] inline-flex min-h-touch items-center gap-[0.4em] rounded-[0.25em] px-[0.3em] font-medium text-accent outline-none hover:ring-1 hover:ring-sheet-hover focus-visible:ring-2 focus-visible:ring-sheet-focus disabled:opacity-50 pointer-fine:min-h-0 pointer-fine:py-[0.2em]"
-      @click="addLine()"
-    >
-      <Plus class="size-[1.1em]" aria-hidden="true" />
-      Add line
-    </button>
+    <div v-if="!paged" class="mt-3 flex flex-wrap items-center gap-x-4">
+      <button
+        ref="addButton"
+        type="button"
+        :disabled="!store.canAddLine"
+        :class="addButtonClass"
+        @click="addLine()"
+      >
+        <Plus class="size-[1.1em]" aria-hidden="true" />
+        Add line
+      </button>
+      <ItemPicker :button-class="addButtonClass" />
+    </div>
     <p v-if="!paged && !store.canAddLine" class="mt-1 text-sheet-sm text-ink-muted">
       An invoice can have up to {{ LIMITS.items }} lines.
     </p>

@@ -29,6 +29,7 @@ import { useTabSync } from '@/composables/useTabSync'
 import { useTheme } from '@/composables/useTheme'
 import { useClientsStore } from '@/stores/clients'
 import { useInvoiceStore } from '@/stores/invoice'
+import { useSavedItemsStore } from '@/stores/savedItems'
 import { useUiStore } from '@/stores/ui'
 
 // Until the stored invoice has loaded, only a skeleton is shown, so there is never a
@@ -38,6 +39,7 @@ const ui = useUiStore()
 useTheme()
 void store.load()
 void useClientsStore().load()
+void useSavedItemsStore().load()
 void ui.loadPrintHint()
 useAutosave()
 // Another tab's save is loaded here before this tab is edited again (PLAN.md §4.11).

@@ -50,7 +50,7 @@ describe('backup files', () => {
     expect(file.assets).toHaveLength(2)
 
     const read = roundTrip(file)
-    expect(read).toEqual({ ok: true, invoice, images, skippedImages: 0, clients: [] })
+    expect(read).toEqual({ ok: true, invoice, images, skippedImages: 0, clients: [], items: [] })
   })
 
   it('leaves out images the invoice does not use', () => {
@@ -69,7 +69,7 @@ describe('backup files', () => {
       email: '',
       phone: '7771234',
     }
-    const file = buildBackup(invoice, images, [shop])
+    const file = buildBackup(invoice, images, { clients: [shop] })
     expect(file.clients).toEqual([shop])
     const read = roundTrip(file)
     expect(read.ok && read.clients).toEqual([
@@ -83,12 +83,44 @@ describe('backup files', () => {
     ])
   })
 
-  it('reads a backup made before saved clients as having none', () => {
+  it('carries the saved items, without their ids', () => {
+    const { invoice, images } = withImages()
+    const book = {
+      id: 'i1',
+      description: 'Grade 5 maths workbook',
+      details: '',
+      unitPriceMinor: 12_500,
+      gstTreatment: 'zeroRated' as const,
+      currency: 'MVR' as const,
+    }
+    const file = buildBackup(invoice, images, { items: [book] })
+    expect(file.items).toEqual([book])
+    const read = roundTrip(file)
+    expect(read.ok && read.items).toEqual([
+      {
+        description: 'Grade 5 maths workbook',
+        details: '',
+        unitPriceMinor: 12_500,
+        gstTreatment: 'zeroRated',
+        currency: 'MVR',
+      },
+    ])
+  })
+
+  it('reads a backup made before saved clients and items as having none', () => {
     const { invoice, images } = withImages()
     const older: Partial<ReturnType<typeof buildBackup>> = buildBackup(invoice, images)
     delete older.clients
+    delete older.items
     const read = roundTrip(older)
     expect(read.ok && read.clients).toEqual([])
+    expect(read.ok && read.items).toEqual([])
+  })
+
+  it('refuses a backup whose items are malformed', () => {
+    const { invoice, images } = withImages()
+    const file = { ...buildBackup(invoice, images), items: [{ id: 'i1', description: 'Pen' }] }
+    expect(roundTrip(file)).toEqual({ ok: false, problem: 'notBackup' })
   })
 
   it('refuses a backup whose clients are malformed', () => {

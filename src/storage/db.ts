@@ -1,6 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import type { SavedClient } from '@/domain/clients'
 import type { ImageMime } from '@/domain/images'
+import type { SavedItem } from '@/domain/savedItems'
 
 /**
  * The IndexedDB database (PLAN.md §5.3). Opening it is the only place a schema change
@@ -20,6 +21,8 @@ export interface MetaValues {
   printHintSeen: boolean
   /** Saved clients (PLAN.md §4.12), alphabetical. */
   savedClients: SavedClient[]
+  /** Saved items (PLAN.md §4.13), alphabetical. */
+  savedItems: SavedItem[]
 }
 export type MetaKey = keyof MetaValues
 

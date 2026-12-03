@@ -4,6 +4,7 @@ import { ref, shallowRef } from 'vue'
 import type { ChecklistField } from '@/domain/checklist'
 import type { ClientDetails } from '@/domain/clients'
 import type { Invoice } from '@/domain/invoice'
+import type { ItemDetails } from '@/domain/savedItems'
 import { getMeta, setMeta } from '@/storage/meta'
 import { readThemePreference, writeThemePreference, type ThemePreference } from '@/storage/prefs'
 
@@ -39,6 +40,8 @@ export type BackupDialog =
       skippedImages: number
       /** The backup's saved clients, added to the list unless already there. */
       clients: ClientDetails[]
+      /** The backup's saved items, added to the list unless already there. */
+      items: ItemDetails[]
     }
   | { kind: 'problem'; title: string; message: string }
 

@@ -1,6 +1,15 @@
 import * as v from 'valibot'
-import { newId } from './ids'
 import { LIMITS, type Party } from './invoice'
+import {
+  addMissing,
+  nameKey,
+  removeSaved,
+  removeSavedMany,
+  restoreSaved,
+  saveEntry,
+  sortSaved,
+  type SavedListRules,
+} from './savedList'
 
 /**
  * Saved clients (PLAN.md §4.12): the clients invoiced before, kept so one can be chosen
@@ -19,12 +28,14 @@ export interface SavedClient extends ClientDetails {
 /** Far more than anyone keeps by hand; it bounds what storage and a backup can hold. */
 export const MAX_SAVED_CLIENTS = 200
 
-const DETAIL_KEYS = ['name', 'address', 'tin', 'email', 'phone'] as const
+export const CLIENT_RULES: SavedListRules<ClientDetails> = {
+  name: (client) => client.name,
+  details: (client) => ({ ...clientDetails(client), name: client.name.trim() }),
+  max: MAX_SAVED_CLIENTS,
+}
 
 /** The name as clients are matched: trimmed, single-spaced, ignoring case. */
-export function clientKey(name: string): string {
-  return name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('en')
-}
+export const clientKey = nameKey
 
 /** The details of a party, or of a saved client, as written on the invoice. */
 export function clientDetails(source: ClientDetails): ClientDetails {
@@ -38,14 +49,14 @@ export function clientDetails(source: ClientDetails): ClientDetails {
 }
 
 export function sameDetails(a: ClientDetails, b: ClientDetails): boolean {
-  return DETAIL_KEYS.every((key) => a[key] === b[key])
+  return (Object.keys(clientDetails(a)) as (keyof ClientDetails)[]).every(
+    (key) => a[key] === b[key],
+  )
 }
 
 /** Alphabetical by name, so a short list always reads the same way. */
 export function sortClients(list: readonly SavedClient[]): SavedClient[] {
-  return [...list].sort((a, b) =>
-    a.name.trim().localeCompare(b.name.trim(), 'en', { sensitivity: 'base' }),
-  )
+  return sortSaved(CLIENT_RULES, list)
 }
 
 /**
@@ -56,26 +67,13 @@ export function sortClients(list: readonly SavedClient[]): SavedClient[] {
 export function rememberClient(
   list: readonly SavedClient[],
   party: ClientDetails,
-  makeId: () => string = newId,
+  makeId?: () => string,
 ): readonly SavedClient[] {
-  const key = clientKey(party.name)
-  if (key === '') return list
-  const details = { ...clientDetails(party), name: party.name.trim() }
-  const existing = list.find((client) => clientKey(client.name) === key)
-  if (existing) {
-    if (sameDetails(existing, details)) return list
-    return sortClients(
-      list.map((client) => (client === existing ? { ...details, id: client.id } : client)),
-    )
-  }
-  if (list.length >= MAX_SAVED_CLIENTS) return list
-  return sortClients([...list, { ...details, id: makeId() }])
+  return saveEntry(CLIENT_RULES, list, clientDetails(party), makeId)
 }
 
 /** The list without the client of this id. */
-export function removeClient(list: readonly SavedClient[], id: string): readonly SavedClient[] {
-  return list.some((client) => client.id === id) ? list.filter((client) => client.id !== id) : list
-}
+export const removeClient = removeSaved<SavedClient>
 
 /**
  * Puts a removed client back, as it was. Nothing changes if a client of that name has
@@ -85,10 +83,7 @@ export function restoreClient(
   list: readonly SavedClient[],
   client: SavedClient,
 ): readonly SavedClient[] {
-  const key = clientKey(client.name)
-  const taken = list.some((other) => other.id === client.id || clientKey(other.name) === key)
-  if (taken || list.length >= MAX_SAVED_CLIENTS) return list
-  return sortClients([...list, client])
+  return restoreSaved(CLIENT_RULES, list, client)
 }
 
 /**
@@ -99,31 +94,13 @@ export function restoreClient(
 export function addMissingClients(
   list: readonly SavedClient[],
   incoming: readonly ClientDetails[],
-  makeId: () => string = newId,
+  makeId?: () => string,
 ): { list: readonly SavedClient[]; added: string[] } {
-  const keys = new Set(list.map((client) => clientKey(client.name)))
-  const additions: SavedClient[] = []
-  for (const client of incoming) {
-    const key = clientKey(client.name)
-    if (key === '' || keys.has(key)) continue
-    if (list.length + additions.length >= MAX_SAVED_CLIENTS) break
-    keys.add(key)
-    additions.push({ ...clientDetails(client), name: client.name.trim(), id: makeId() })
-  }
-  if (additions.length === 0) return { list, added: [] }
-  return { list: sortClients([...list, ...additions]), added: additions.map((client) => client.id) }
+  return addMissing(CLIENT_RULES, list, incoming.map(clientDetails), makeId)
 }
 
 /** The list without any of these ids. */
-export function removeClients(
-  list: readonly SavedClient[],
-  ids: readonly string[],
-): readonly SavedClient[] {
-  const gone = new Set(ids)
-  return list.some((client) => gone.has(client.id))
-    ? list.filter((client) => !gone.has(client.id))
-    : list
-}
+export const removeClients = removeSavedMany<SavedClient>
 
 /** The line under a client's name in the list: where they are, or how to reach them. */
 export function clientHint(client: ClientDetails): string {

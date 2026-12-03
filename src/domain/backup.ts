@@ -12,15 +12,16 @@ import type { ImageMime } from './images'
 import type { Invoice } from './invoice'
 import { SCHEMA_VERSION } from './invoice'
 import { readStoredInvoice } from './migrations'
+import { itemDetails, SavedItemsSchema, type ItemDetails, type SavedItem } from './savedItems'
 
 /**
- * The backup file (PLAN.md §4.10, §5.3): one JSON file holding the invoice, its images
- * and the saved clients (§4.12).
+ * The backup file (PLAN.md §4.10, §5.3): one JSON file holding the invoice, its images,
+ * the saved clients (§4.12) and the saved items (§4.13).
  *
- *   { app: 'invoicer', schemaVersion, invoice, assets: [{ id, mime, dataUrl }], clients }
+ *   { app: 'invoicer', schemaVersion, invoice, assets: [{ id, mime, dataUrl }], clients, items }
  *
- * `clients` was added after v1 and is optional when read: a backup made before it has
- * no clients. An older copy of the app ignores it.
+ * `clients` and `items` were added after v1 and are optional when read: a backup made
+ * before them has none. An older copy of the app ignores them.
  *
  * Reading one checks it as strictly as a stored record: the invoice goes through the
  * same migrations and validation, and each image is checked by its bytes, not by the
@@ -41,6 +42,7 @@ export interface BackupFile {
   invoice: Invoice
   assets: BackupAsset[]
   clients: SavedClient[]
+  items: SavedItem[]
 }
 
 /** An image's bytes, as stored or as read from a backup. */
@@ -88,11 +90,17 @@ export function dataUrlBytes(url: string): Uint8Array | null {
 
 // ---------------------------------------------------------------------------------------
 
-/** The backup of an invoice, with the images it uses, and the saved clients. */
+/** The saved lists a backup carries along with the invoice. */
+export interface SavedLists {
+  clients?: readonly SavedClient[]
+  items?: readonly SavedItem[]
+}
+
+/** The backup of an invoice, with the images it uses, and the saved clients and items. */
 export function buildBackup(
   invoice: Invoice,
   images: readonly ImageBytes[],
-  clients: readonly SavedClient[] = [],
+  { clients = [], items = [] }: SavedLists = {},
 ): BackupFile {
   const used = new Set(referencedAssetIds(invoice))
   return {
@@ -107,6 +115,7 @@ export function buildBackup(
         dataUrl: `data:${image.mime};base64,${bytesToBase64(image.bytes)}`,
       })),
     clients: clients.map((client) => ({ ...client })),
+    items: items.map((item) => ({ ...item })),
   }
 }
 
@@ -122,6 +131,8 @@ export type ParsedBackup =
       skippedImages: number
       /** The saved clients in the file, if any. */
       clients: ClientDetails[]
+      /** The saved items in the file, if any. */
+      items: ItemDetails[]
     }
   | { ok: false; problem: BackupProblem }
 
@@ -140,6 +151,7 @@ const BackupSchema = v.object({
     v.maxLength(10),
   ),
   clients: v.optional(SavedClientsSchema),
+  items: v.optional(SavedItemsSchema),
 })
 
 /**
@@ -176,7 +188,8 @@ export function parseBackup(text: string): ParsedBackup {
   for (const image of images) missing.delete(image.id)
   dropMissingImages(invoice, missing)
   const clients = (file.output.clients ?? []).map(clientDetails)
-  return { ok: true, invoice, images, skippedImages: missing.size, clients }
+  const items = (file.output.items ?? []).map(itemDetails)
+  return { ok: true, invoice, images, skippedImages: missing.size, clients, items }
 }
 
 /**

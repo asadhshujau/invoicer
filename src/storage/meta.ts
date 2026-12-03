@@ -1,5 +1,6 @@
 import * as v from 'valibot'
 import { SavedClientsSchema } from '@/domain/clients'
+import { SavedItemsSchema } from '@/domain/savedItems'
 import { connect, type MetaKey, type MetaValues } from './db'
 
 /** Small app-wide values in the `meta` store, each checked when read back. */
@@ -9,6 +10,7 @@ const META_SCHEMAS = {
   lastInvoiceNumber: v.pipe(v.string(), v.maxLength(10_000)),
   printHintSeen: v.boolean(),
   savedClients: SavedClientsSchema,
+  savedItems: SavedItemsSchema,
 } satisfies { [K in MetaKey]: v.GenericSchema<unknown, MetaValues[K]> }
 
 /** The stored value, or null when it is missing or not of the expected type. */

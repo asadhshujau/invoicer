@@ -162,6 +162,7 @@ function onEnter(event: KeyboardEvent): void {
         invalid-message="Enter a quantity, like 2 or 1.5"
         :label="`Quantity, line ${number}`"
         placeholder="0"
+        data-field="quantity"
         :show-message="false"
         :describedby="ids.messages"
         class="@table:text-right touch-edit:bg-sheet-field"
